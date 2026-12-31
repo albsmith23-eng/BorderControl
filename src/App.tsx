@@ -1,0 +1,436 @@
+import { useCallback, useEffect, useState } from "react";
+import { CheckCircle2, Crosshair, Lock, Unlock } from "lucide-react";
+import { api, isTauriRuntime } from "./lib/tauriApi";
+import type {
+  AppSettings,
+  AppSnapshot,
+  ClipboardEntry,
+  DiscoveredPeer,
+  EdgePosition,
+  LogEntry,
+  NavTab,
+} from "./types/bordercontrol";
+import { Sidebar } from "./components/Sidebar";
+import { TopologyMap } from "./components/TopologyMap";
+import { DiscoveryPanel } from "./components/DiscoveryPanel";
+import { SecurityView } from "./components/SecurityView";
+import { ClipboardView } from "./components/ClipboardView";
+import { HotkeysView } from "./components/HotkeysView";
+import { TelemetryLogsView } from "./components/TelemetryLogsView";
+import { SettingsView } from "./components/SettingsView";
+
+const TAB_TITLES: Record<NavTab, { title: string; subtitle: string }> = {
+  topology: {
+    title: "Screen Layout Map",
+    subtitle: "Drag devices onto borders to configure seamless edge crossing",
+  },
+  discovery: {
+    title: "LAN Radar & Pairing",
+    subtitle: "Auto-discover BorderControl nodes and approve incoming requests",
+  },
+  security: {
+    title: "Security & Trusted Keys",
+    subtitle: "DTLS 1.2 certificate fingerprints & zero-trust peer authorization",
+  },
+  clipboard: {
+    title: "Shared Clipboard",
+    subtitle: "Fingerprint-verified text synchronization across paired devices",
+  },
+  hotkeys: {
+    title: "Hotkeys & Release Chord",
+    subtitle: "Global shortcuts and kernel-level capture escape binds",
+  },
+  telemetry: {
+    title: "Telemetry & Live Logs",
+    subtitle: "Real-time RTT latency probes and engine event diagnostics",
+  },
+  settings: {
+    title: "Preferences & System",
+    subtitle: "Startup behavior, system tray integration, and network ports",
+  },
+};
+
+export function App() {
+  const [activeTab, setActiveTab] = useState<NavTab>("topology");
+  const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [autostart, setAutostart] = useState<boolean>(false);
+  const [peers, setPeers] = useState<DiscoveredPeer[]>([]);
+  const [clipboardHistory, setClipboardHistory] = useState<ClipboardEntry[]>(
+    []
+  );
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2800);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    let mounted = true;
+    const unlisteners: Array<() => void> = [];
+
+    (async () => {
+      try {
+        const [snap, cfg, auto, disc, cbHist, initLogs] = await Promise.all([
+          api.getSnapshot(),
+          api.getSettings(),
+          api.getAutostart().catch(() => false),
+          api.getDiscoveredPeers(),
+          api.getClipboardHistory(),
+          api.getLogs(),
+        ]);
+        if (!mounted) return;
+        setSnapshot(snap);
+        setSettings(cfg);
+        setAutostart(auto);
+        setPeers(disc);
+        setClipboardHistory(cbHist);
+        setLogs(initLogs);
+      } catch (err) {
+        console.error("Failed to initialize BorderControl state:", err);
+      }
+
+      const u1 = await api.onState((next) => {
+        if (mounted) setSnapshot(next);
+      });
+      const u2 = await api.onDiscovery((next) => {
+        if (mounted) setPeers(next);
+      });
+      const u3 = await api.onClipboard((next) => {
+        if (mounted) setClipboardHistory(next);
+      });
+      const u4 = await api.onLog((entry) => {
+        if (mounted) {
+          setLogs((prev) => {
+            const next = [...prev, entry];
+            return next.length > 600 ? next.slice(next.length - 600) : next;
+          });
+        }
+      });
+      unlisteners.push(u1, u2, u3, u4);
+    })();
+
+    return () => {
+      mounted = false;
+      unlisteners.forEach((fn) => fn());
+    };
+  }, []);
+
+  const runAction = async (fn: () => Promise<unknown>, successMsg?: string) => {
+    try {
+      await fn();
+      if (successMsg) showToast(successMsg);
+    } catch (err) {
+      showToast(`Error: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  if (!snapshot || !settings) {
+    return (
+      <div
+        style={{
+          height: "100vh",
+          display: "grid",
+          placeItems: "center",
+          color: "var(--text-secondary)",
+          fontFamily: "var(--font-mono)",
+        }}
+      >
+        Initializing BorderControl Engine…
+      </div>
+    );
+  }
+
+  const meta = TAB_TITLES[activeTab];
+
+  return (
+    <div className="app-shell">
+      <Sidebar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        snapshot={snapshot}
+        peers={peers}
+        onToggleLock={() =>
+          runAction(
+            () => api.setCaptureLocked(!snapshot.capture_locked),
+            snapshot.capture_locked
+              ? "Cursor unlocked — edge barriers active"
+              : "Cursor locked to this screen"
+          )
+        }
+      />
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="topbar-left">
+            <h1 className="page-title">{meta.title}</h1>
+            <span className="page-meta">
+              {snapshot.local_hostname} · {snapshot.local_ips[0] || "localhost"}
+            </span>
+            {!isTauriRuntime() && (
+              <span className="pill amber">UI Preview Mode</span>
+            )}
+          </div>
+
+          <div className="topbar-actions">
+            <button
+              id="topbar-release-cursor"
+              type="button"
+              className="btn btn-sm"
+              onClick={() =>
+                runAction(() => api.releaseCursor(), "Cursor released to host")
+              }
+            >
+              <Crosshair size={13} />
+              Release Cursor
+            </button>
+
+            <button
+              id="topbar-lock-toggle"
+              type="button"
+              className={`btn btn-sm ${
+                snapshot.capture_locked ? "btn-amber" : "btn-primary"
+              }`}
+              onClick={() =>
+                runAction(
+                  () => api.setCaptureLocked(!snapshot.capture_locked),
+                  snapshot.capture_locked
+                    ? "Screen borders unlocked"
+                    : "Cursor locked to local screen"
+                )
+              }
+            >
+              {snapshot.capture_locked ? (
+                <Lock size={13} />
+              ) : (
+                <Unlock size={13} />
+              )}
+              {snapshot.capture_locked ? "Locked" : "Active"}
+            </button>
+          </div>
+        </header>
+
+        <div className="workspace-body">
+          {snapshot.daemon_error && (
+            <div className="alert-banner danger">
+              <span>Engine Notice: {snapshot.daemon_error}</span>
+            </div>
+          )}
+
+          {activeTab === "topology" && (
+            <TopologyMap
+              snapshot={snapshot}
+              peers={peers}
+              onMoveClient={(handle, pos) =>
+                runAction(
+                  () => api.setClientPosition(handle, pos),
+                  `Moved device #${handle} to ${pos} border`
+                )
+              }
+              onToggleClient={(handle, active) =>
+                runAction(
+                  () => api.activateClient(handle, active),
+                  active ? `Armed device #${handle}` : `Paused device #${handle}`
+                )
+              }
+              onUpdateClient={(payload) =>
+                runAction(
+                  () => api.updateClient(payload),
+                  "Device settings saved"
+                )
+              }
+              onDeleteClient={(handle) =>
+                runAction(() => api.deleteClient(handle), "Device removed")
+              }
+              onResolveDns={(handle) =>
+                runAction(
+                  () => api.resolveClientDns(handle),
+                  "DNS lookup triggered"
+                )
+              }
+              onAddClient={(params) =>
+                runAction(() => api.addClient(params), "Remote device added")
+              }
+              onPairPeer={(peer, pos: EdgePosition) =>
+                runAction(
+                  () =>
+                    api.pairDiscoveredPeer({
+                      fingerprint: peer.fingerprint,
+                      hostname: peer.hostname,
+                      ip: peer.ip,
+                      port: peer.kvm_port,
+                      pos,
+                    }),
+                  `Paired ${peer.hostname} on ${pos} edge`
+                )
+              }
+              onEnableCapture={() =>
+                runAction(() => api.enableCapture(), "Requested capture enable")
+              }
+              onEnableEmulation={() =>
+                runAction(
+                  () => api.enableEmulation(),
+                  "Requested emulation enable"
+                )
+              }
+            />
+          )}
+
+          {activeTab === "discovery" && (
+            <DiscoveryPanel
+              snapshot={snapshot}
+              peers={peers}
+              onScan={() =>
+                runAction(
+                  () => api.triggerDiscoveryScan(),
+                  "Broadcast discovery scan sent"
+                )
+              }
+              onPairPeer={(peer, pos) =>
+                runAction(
+                  () =>
+                    api.pairDiscoveredPeer({
+                      fingerprint: peer.fingerprint,
+                      hostname: peer.hostname,
+                      ip: peer.ip,
+                      port: peer.kvm_port,
+                      pos,
+                    }),
+                  `Paired & linked ${peer.hostname} (${pos})`
+                )
+              }
+              onApproveAttempt={(fp) =>
+                runAction(
+                  () => api.authorizeFingerprint("Approved Peer", fp),
+                  "Device fingerprint authorized"
+                )
+              }
+              onDismissAttempt={(fp) =>
+                runAction(() => api.dismissConnectionAttempt(fp))
+              }
+            />
+          )}
+
+          {activeTab === "security" && (
+            <SecurityView
+              snapshot={snapshot}
+              onAuthorize={(desc, fp) =>
+                runAction(
+                  () => api.authorizeFingerprint(desc, fp),
+                  `Trusted ${desc}`
+                )
+              }
+              onRevoke={(fp) =>
+                runAction(
+                  () => api.removeAuthorizedFingerprint(fp),
+                  "Fingerprint revoked"
+                )
+              }
+            />
+          )}
+
+          {activeTab === "clipboard" && (
+            <ClipboardView
+              settings={settings}
+              history={clipboardHistory}
+              connectedPeerCount={snapshot.clients.length}
+              onUpdateSettings={(next) =>
+                runAction(async () => {
+                  const saved = await api.updateSettings(next);
+                  setSettings(saved);
+                }, "Clipboard settings updated")
+              }
+              onPushNow={() =>
+                runAction(async () => {
+                  const count = await api.pushClipboardNow();
+                  showToast(`Clipboard pushed to ${count} peer(s)`);
+                })
+              }
+              onCopyItem={(text) =>
+                runAction(
+                  () => api.copyHistoryItem(text),
+                  "Copied back to local clipboard"
+                )
+              }
+            />
+          )}
+
+          {activeTab === "hotkeys" && (
+            <HotkeysView
+              snapshot={snapshot}
+              settings={settings}
+              onUpdateSettings={(next) =>
+                runAction(async () => {
+                  const saved = await api.updateSettings(next);
+                  setSettings(saved);
+                }, "Global hotkeys updated")
+              }
+              onUpdateReleaseBind={(keys) =>
+                runAction(
+                  () => api.updateReleaseBind(keys),
+                  "Capture release chord saved"
+                )
+              }
+            />
+          )}
+
+          {activeTab === "telemetry" && (
+            <TelemetryLogsView
+              snapshot={snapshot}
+              peers={peers}
+              logs={logs}
+              onClearLogs={() =>
+                runAction(async () => {
+                  await api.clearLogs();
+                  setLogs([]);
+                }, "Logs cleared")
+              }
+            />
+          )}
+
+          {activeTab === "settings" && (
+            <SettingsView
+              snapshot={snapshot}
+              settings={settings}
+              autostart={autostart}
+              onUpdateSettings={(next) =>
+                runAction(async () => {
+                  const saved = await api.updateSettings(next);
+                  setSettings(saved);
+                }, "Preferences saved")
+              }
+              onToggleAutostart={(enabled) =>
+                runAction(async () => {
+                  const actual = await api.setAutostart(enabled);
+                  setAutostart(actual);
+                }, enabled ? "Autostart enabled" : "Autostart disabled")
+              }
+              onChangeListenPort={(port) =>
+                runAction(
+                  () => api.setListenPort(port),
+                  `Switched KVM listen port to UDP :${port}`
+                )
+              }
+            />
+          )}
+        </div>
+      </main>
+
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          <CheckCircle2 size={15} color="var(--accent-cyan)" />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

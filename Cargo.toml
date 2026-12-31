@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/input-event",
+    "crates/input-capture",
+    "crates/input-emulation",
+    "crates/lan-mouse-proto",
+    "crates/lan-mouse-ipc",
+    "crates/lan-mouse-cli",
+    "crates/bordercontrol-core",
+    "src-tauri",
+]
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true
+opt-level = "s"
