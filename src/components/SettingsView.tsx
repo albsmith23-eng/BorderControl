@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Network, Save, Settings, Shield } from "lucide-react";
+import { Network, RefreshCw, Save, Settings, Shield } from "lucide-react";
 import type { AppSettings, AppSnapshot } from "../types/bordercontrol";
 
 interface SettingsViewProps {
@@ -9,6 +9,8 @@ interface SettingsViewProps {
   onUpdateSettings: (next: AppSettings) => void;
   onToggleAutostart: (enabled: boolean) => void;
   onChangeListenPort: (port: number) => void;
+  onRefreshIps: () => void;
+  onConfigureFirewall: () => void;
 }
 
 export function SettingsView({
@@ -18,6 +20,8 @@ export function SettingsView({
   onUpdateSettings,
   onToggleAutostart,
   onChangeListenPort,
+  onRefreshIps,
+  onConfigureFirewall,
 }: SettingsViewProps) {
   const [alias, setAlias] = useState(settings.device_alias ?? "");
   const [listenPort, setListenPort] = useState(String(snapshot.listen_port));
@@ -218,6 +222,35 @@ export function SettingsView({
           </div>
         </div>
 
+        <div className="data-list" style={{ marginTop: 14 }}>
+          <div className="data-row">
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 600 }}>Detected Active LAN IPv4 Addresses</div>
+              <div
+                className="selectable"
+                style={{
+                  fontFamily: "var(--font-mono)",
+                  fontSize: 12,
+                  color: "var(--text-secondary)",
+                  marginTop: 2,
+                }}
+              >
+                {snapshot.local_ips.length > 0
+                  ? snapshot.local_ips.join("  ·  ")
+                  : "No active non-link-local LAN IPv4 detected"}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onRefreshIps}
+            >
+              <RefreshCw size={13} />
+              Refresh IPs
+            </button>
+          </div>
+        </div>
+
         {snapshot.port_error && (
           <div className="alert-banner danger" style={{ marginTop: 12 }}>
             {snapshot.port_error}
@@ -245,11 +278,23 @@ export function SettingsView({
             <div>
               <div style={{ fontWeight: 600 }}>Windows Firewall Rules</div>
               <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-                The BorderControl NSIS installer automatically opens UDP 4242,
-                UDP 4243, and TCP 4244 on Private networks.
+                Allow UDP {snapshot.listen_port}, UDP {settings.discovery_port},
+                and TCP {settings.clipboard_port} on Private networks for KVM,
+                auto-discovery, and clipboard sync.
               </div>
             </div>
-            <span className="pill green">Auto-Configured</span>
+            {snapshot.os_name === "Windows" ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={onConfigureFirewall}
+              >
+                <Shield size={13} />
+                Allow in Firewall
+              </button>
+            ) : (
+              <span className="pill green">Auto-Configured on Win</span>
+            )}
           </div>
           <div className="data-row">
             <div>

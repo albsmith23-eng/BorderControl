@@ -242,6 +242,9 @@ pub fn run() {
             commands::set_autostart,
             commands::get_discovered_peers,
             commands::trigger_discovery_scan,
+            commands::refresh_local_ips,
+            commands::probe_peer_ip,
+            commands::configure_windows_firewall,
             commands::get_clipboard_history,
             commands::push_clipboard_now,
             commands::copy_history_item,
@@ -263,6 +266,22 @@ pub fn run() {
 
             // Start embedded LanMouse KVM daemon + IPC bridge
             Arc::clone(&daemon).start(handle.clone());
+
+            // Periodically refresh local LAN IPv4 addresses (handles Wi-Fi/Ethernet changes cleanly)
+            let ip_daemon = Arc::clone(&daemon);
+            let ip_handle = handle.clone();
+            let ip_shutdown = setup_shutdown.clone();
+            tauri::async_runtime::spawn(async move {
+                let mut tick = tokio::time::interval(std::time::Duration::from_secs(10));
+                loop {
+                    tokio::select! {
+                        _ = ip_shutdown.cancelled() => break,
+                        _ = tick.tick() => {
+                            ip_daemon.refresh_local_ips(&ip_handle);
+                        }
+                    }
+                }
+            });
 
             // Start LAN auto-discovery + RTT ping/pong
             Arc::clone(&discovery).spawn(

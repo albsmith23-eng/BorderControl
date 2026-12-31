@@ -380,8 +380,71 @@ pub fn get_discovered_peers(state: State<'_, AppState>) -> Vec<DiscoveredPeer> {
 }
 
 #[tauri::command]
-pub fn trigger_discovery_scan(state: State<'_, AppState>) {
+pub fn trigger_discovery_scan(app: AppHandle, state: State<'_, AppState>) {
+    state.daemon.refresh_local_ips(&app);
     state.discovery.trigger_scan();
+}
+
+#[tauri::command]
+pub fn refresh_local_ips(app: AppHandle, state: State<'_, AppState>) -> Vec<String> {
+    state.daemon.refresh_local_ips(&app)
+}
+
+#[tauri::command]
+pub fn probe_peer_ip(state: State<'_, AppState>, ip: String) -> Result<(), String> {
+    let parsed: IpAddr = ip
+        .trim()
+        .parse()
+        .map_err(|_| format!("Invalid IP address: '{}'", ip.trim()))?;
+    state.discovery.probe_ip(parsed)
+}
+
+#[tauri::command]
+pub fn configure_windows_firewall(state: State<'_, AppState>) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let kvm_port = state.daemon.snapshot().listen_port;
+        let settings = state.settings.read().clone();
+        let disc_port = settings.discovery_port;
+        let cb_port = settings.clipboard_port;
+
+        let ps_cmds = format!(
+            "netsh advfirewall firewall delete rule name='BorderControl KVM' 2>$null; \
+             netsh advfirewall firewall delete rule name='BorderControl Discovery' 2>$null; \
+             netsh advfirewall firewall delete rule name='BorderControl Clipboard' 2>$null; \
+             netsh advfirewall firewall add rule name='BorderControl KVM' dir=in action=allow protocol=UDP localport={kvm_port} profile=private,domain; \
+             netsh advfirewall firewall add rule name='BorderControl Discovery' dir=in action=allow protocol=UDP localport={disc_port} profile=private,domain; \
+             netsh advfirewall firewall add rule name='BorderControl Clipboard' dir=in action=allow protocol=TCP localport={cb_port} profile=private,domain"
+        );
+
+        let status = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                &format!(
+                    "Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList '-NoProfile -Command \"{}\"'",
+                    ps_cmds
+                ),
+            ])
+            .status()
+            .map_err(|e| format!("Failed to launch Windows Firewall elevation: {e}"))?;
+
+        if status.success() {
+            log::info!(
+                "configured Windows Defender Firewall rules (UDP {kvm_port}, UDP {disc_port}, TCP {cb_port})"
+            );
+            Ok(format!(
+                "Opened UDP {kvm_port}, UDP {disc_port}, and TCP {cb_port} in Windows Firewall"
+            ))
+        } else {
+            Err("Firewall elevation was cancelled or failed".to_string())
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = state;
+        Err("Automatic Windows Firewall setup is only available on Windows".to_string())
+    }
 }
 
 #[tauri::command]

@@ -6,19 +6,19 @@ Glide your mouse and keyboard seamlessly across screen borders between Windows, 
 
 ---
 
-## Downloads (`v1.0.0`)
+## Downloads (`v1.0.1`)
 
-Grab the installer for your operating system from the [**v1.0.0 GitHub Release**](https://github.com/albsmith23-eng/BorderControl/releases/tag/v1.0.0):
+Grab the installer for your operating system from the [**v1.0.1 GitHub Release**](https://github.com/albsmith23-eng/BorderControl/releases/tag/v1.0.1):
 
 | Platform | File | Type | Size |
 | :--- | :--- | :--- | ---: |
-| **Windows 10 / 11 (x64)** | [`BorderControl_1.0.0_x64-setup.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.0/BorderControl_1.0.0_x64-setup.exe) | NSIS Setup Installer *(Recommended)* | 3.2 MB |
-| **Windows 10 / 11 (x64)** | [`BorderControl_1.0.0_x64_en-US.msi`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.0/BorderControl_1.0.0_x64_en-US.msi) | Windows MSI Installer | 4.4 MB |
-| **Windows 10 / 11 (x64)** | [`BorderControl-windows-x64-portable.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.0/BorderControl-windows-x64-portable.exe) | Standalone Portable `.exe` | 11.4 MB |
-| **macOS (Apple Silicon M1–M4)** | [`BorderControl_1.0.0_aarch64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.0/BorderControl_1.0.0_aarch64.dmg) | macOS Disk Image (`.dmg`) | 7.3 MB |
-| **macOS (Intel x64)** | [`BorderControl_1.0.0_x64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.0/BorderControl_1.0.0_x64.dmg) | macOS Disk Image (`.dmg`) | 7.4 MB |
-| **Linux (Ubuntu / Debian x64)** | [`BorderControl_1.0.0_amd64.deb`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.0/BorderControl_1.0.0_amd64.deb) | Debian Package (`.deb`) | 5.7 MB |
-| **Linux (Universal x64)** | [`BorderControl_1.0.0_amd64.AppImage`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.0/BorderControl_1.0.0_amd64.AppImage) | Portable AppImage | 84.0 MB |
+| **Windows 10 / 11 (x64)** | [`BorderControl_1.0.1_x64-setup.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.1/BorderControl_1.0.1_x64-setup.exe) | NSIS Setup Installer *(Recommended)* | 3.2 MB |
+| **Windows 10 / 11 (x64)** | [`BorderControl_1.0.1_x64_en-US.msi`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.1/BorderControl_1.0.1_x64_en-US.msi) | Windows MSI Installer | 4.4 MB |
+| **Windows 10 / 11 (x64)** | [`BorderControl-windows-x64-portable.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.1/BorderControl-windows-x64-portable.exe) | Standalone Portable `.exe` | 11.4 MB |
+| **macOS (Apple Silicon M1–M4)** | [`BorderControl_1.0.1_aarch64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.1/BorderControl_1.0.1_aarch64.dmg) | macOS Disk Image (`.dmg`) | 7.3 MB |
+| **macOS (Intel x64)** | [`BorderControl_1.0.1_x64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.1/BorderControl_1.0.1_x64.dmg) | macOS Disk Image (`.dmg`) | 7.4 MB |
+| **Linux (Ubuntu / Debian x64)** | [`BorderControl_1.0.1_amd64.deb`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.1/BorderControl_1.0.1_amd64.deb) | Debian Package (`.deb`) | 5.7 MB |
+| **Linux (Universal x64)** | [`BorderControl_1.0.1_amd64.AppImage`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.1/BorderControl_1.0.1_amd64.AppImage) | Portable AppImage | 84.0 MB |
 
 ---
 
@@ -27,7 +27,7 @@ Grab the installer for your operating system from the [**v1.0.0 GitHub Release**
 ### Windows 10 / 11
 
 #### Option A: Modern Setup Installer *(Recommended)*
-1. Download [`BorderControl_1.0.0_x64-setup.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.0/BorderControl_1.0.0_x64-setup.exe).
+1. Download [`BorderControl_1.0.1_x64-setup.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.1/BorderControl_1.0.1_x64-setup.exe).
 2. Double-click the installer.
    > **Windows SmartScreen note:** Because this is an unsigned open-source release, Windows Defender SmartScreen may display *"Windows protected your PC"*. Click **More info** → **Run anyway**.
 3. Follow the installer wizard. Choose **Install for all users** if you want the installer to automatically add Windows Defender Firewall rules for UDP `4242`, UDP `4243`, and TCP `4244`.
@@ -35,7 +35,7 @@ Grab the installer for your operating system from the [**v1.0.0 GitHub Release**
 5. *(Optional)* In **Settings**, toggle **Launch Automatically at Login** and **Minimize to System Tray on Close**.
 
 #### Option B: Standalone Portable `.exe`
-1. Download [`BorderControl-windows-x64-portable.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.0/BorderControl-windows-x64-portable.exe) anywhere on your PC and double-click to run.
+1. Download [`BorderControl-windows-x64-portable.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.1/BorderControl-windows-x64-portable.exe) anywhere on your PC and double-click to run.
 2. When Windows Firewall prompts for network access, allow **Private networks**. Or run PowerShell as Administrator to open the ports manually:
    ```powershell
    netsh advfirewall firewall add rule name="BorderControl KVM (UDP 4242)" dir=in action=allow protocol=UDP localport=4242 profile=private
@@ -48,8 +48,8 @@ Grab the installer for your operating system from the [**v1.0.0 GitHub Release**
 ### macOS (Apple Silicon & Intel)
 
 1. Download the `.dmg` for your Mac:
-   - **Apple Silicon (M1/M2/M3/M4)**: [`BorderControl_1.0.0_aarch64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.0/BorderControl_1.0.0_aarch64.dmg)
-   - **Intel Mac**: [`BorderControl_1.0.0_x64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.0/BorderControl_1.0.0_x64.dmg)
+   - **Apple Silicon (M1/M2/M3/M4)**: [`BorderControl_1.0.1_aarch64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.1/BorderControl_1.0.1_aarch64.dmg)
+   - **Intel Mac**: [`BorderControl_1.0.1_x64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.1/BorderControl_1.0.1_x64.dmg)
 2. Open the `.dmg` and drag **BorderControl.app** into your **Applications** folder.
 3. Because the app is not Apple-notarized yet, clear the macOS quarantine attribute in Terminal before first launch:
    ```bash
@@ -65,17 +65,17 @@ Grab the installer for your operating system from the [**v1.0.0 GitHub Release**
 
 #### Option A: `.deb` Package (Ubuntu / Debian / Pop!_OS / Mint)
 ```bash
-wget https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.0/BorderControl_1.0.0_amd64.deb
+wget https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.1/BorderControl_1.0.1_amd64.deb
 sudo apt update
-sudo apt install ./BorderControl_1.0.0_amd64.deb
+sudo apt install ./BorderControl_1.0.1_amd64.deb
 bordercontrol
 ```
 
 #### Option B: Universal `.AppImage` (Any Distro)
 ```bash
-wget https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.0/BorderControl_1.0.0_amd64.AppImage
-chmod +x BorderControl_1.0.0_amd64.AppImage
-./BorderControl_1.0.0_amd64.AppImage
+wget https://github.com/albsmith23-eng/BorderControl/releases/download/v1.0.1/BorderControl_1.0.1_amd64.AppImage
+chmod +x BorderControl_1.0.1_amd64.AppImage
+./BorderControl_1.0.1_amd64.AppImage
 ```
 
 #### Linux Firewall & Display Notes

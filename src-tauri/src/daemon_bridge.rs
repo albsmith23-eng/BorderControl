@@ -465,6 +465,24 @@ impl DaemonBridge {
         self.clipboard.set_target_ips(target_ips);
     }
 
+    pub fn refresh_local_ips(&self, app: &AppHandle) -> Vec<String> {
+        let fresh = detect_local_ips();
+        let changed = {
+            let mut snap = self.snapshot.write();
+            if snap.local_ips != fresh {
+                snap.local_ips = fresh.clone();
+                true
+            } else {
+                false
+            }
+        };
+        if changed {
+            log::info!("detected local LAN IPs: {fresh:?}");
+            self.emit_state(app);
+        }
+        fresh
+    }
+
     fn emit_state(&self, app: &AppHandle) {
         let _ = app.emit("bordercontrol://state", self.snapshot.read().clone());
     }
@@ -505,25 +523,86 @@ pub fn detect_local_hostname() -> String {
         .unwrap_or_else(|| "BorderControl-Node".to_string())
 }
 
-pub fn detect_local_ips() -> Vec<String> {
-    let mut ips = Vec::new();
-    if let Ok(ifaces) = local_ip_address::list_afinet_netifas() {
-        for (_name, ip) in ifaces {
-            if ip.is_ipv4() && !ip.is_loopback() {
-                let s = ip.to_string();
-                if !ips.contains(&s) {
-                    ips.push(s);
+/// Probe the OS routing table via non-sending UDP connect to find the primary active LAN IPv4.
+fn probe_primary_ipv4() -> Option<std::net::Ipv4Addr> {
+    for target in ["1.1.1.1:80", "8.8.8.8:80", "192.168.1.1:80", "10.0.0.1:80"] {
+        if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
+            if sock.connect(target).is_ok() {
+                if let Ok(SocketAddr::V4(v4)) = sock.local_addr() {
+                    let ip = *v4.ip();
+                    if is_usable_lan_ipv4(ip) {
+                        return Some(ip);
+                    }
                 }
             }
         }
     }
-    if ips.is_empty() {
-        if let Ok(ip) = local_ip_address::local_ip() {
-            ips.push(ip.to_string());
+    None
+}
+
+pub fn is_usable_lan_ipv4(ip: std::net::Ipv4Addr) -> bool {
+    !ip.is_loopback()
+        && !ip.is_link_local() // filters out Windows APIPA 169.254.x.x
+        && !ip.is_unspecified()
+        && !ip.is_broadcast()
+        && !ip.is_multicast()
+}
+
+fn lan_ip_priority(ip: std::net::Ipv4Addr, primary: Option<std::net::Ipv4Addr>) -> u8 {
+    if Some(ip) == primary {
+        return 0;
+    }
+    let octets = ip.octets();
+    // Standard home/office LAN ranges (192.168.x.x and 10.x.x.x) ahead of Docker/WSL 172.16-31.x.x
+    if octets[0] == 192 && octets[1] == 168 {
+        1
+    } else if octets[0] == 10 {
+        2
+    } else if octets[0] == 172 && (16..=31).contains(&octets[1]) {
+        3
+    } else if octets[0] == 100 && (64..=127).contains(&octets[1]) {
+        // CGNAT / Tailscale
+        4
+    } else {
+        5
+    }
+}
+
+pub fn detect_local_ipv4s() -> Vec<std::net::Ipv4Addr> {
+    let primary = probe_primary_ipv4();
+    let mut found: Vec<std::net::Ipv4Addr> = Vec::new();
+
+    if let Some(p) = primary {
+        found.push(p);
+    }
+
+    if let Ok(ifaces) = local_ip_address::list_afinet_netifas() {
+        for (_name, ip) in ifaces {
+            if let IpAddr::V4(v4) = ip {
+                if is_usable_lan_ipv4(v4) && !found.contains(&v4) {
+                    found.push(v4);
+                }
+            }
         }
     }
-    ips.sort();
-    ips
+
+    if found.is_empty() {
+        if let Ok(IpAddr::V4(v4)) = local_ip_address::local_ip() {
+            if is_usable_lan_ipv4(v4) {
+                found.push(v4);
+            }
+        }
+    }
+
+    found.sort_by_key(|ip| (lan_ip_priority(*ip, primary), ip.octets()));
+    found
+}
+
+pub fn detect_local_ips() -> Vec<String> {
+    detect_local_ipv4s()
+        .into_iter()
+        .map(|ip| ip.to_string())
+        .collect()
 }
 
 pub fn effective_hostname(settings: &AppSettings, detected: &str) -> String {

@@ -1,6 +1,6 @@
 [package]
 name = "bordercontrol"
-version = "1.0.0"
+version = "1.0.1"
 description = "BorderControl — Modern Cross-Platform Software KVM based on LanMouse"
 authors = ["albsmith23-eng", "Ferdinand Schober (upstream LanMouse)"]
 license = "GPL-3.0-or-later"

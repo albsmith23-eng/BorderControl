@@ -171,9 +171,23 @@ export function App() {
         <header className="topbar">
           <div className="topbar-left">
             <h1 className="page-title">{meta.title}</h1>
-            <span className="page-meta">
-              {snapshot.local_hostname} · {snapshot.local_ips[0] || "localhost"}
-            </span>
+            <button
+              type="button"
+              className="page-meta"
+              style={{ cursor: "pointer" }}
+              title="Click to copy local LAN IP"
+              onClick={() => {
+                const ip = snapshot.local_ips[0];
+                if (ip) {
+                  navigator.clipboard?.writeText(ip).catch(() => {});
+                  showToast(`Copied local IP ${ip}`);
+                } else {
+                  runAction(() => api.refreshLocalIps(), "Refreshed network interfaces");
+                }
+              }}
+            >
+              {snapshot.local_hostname} · {snapshot.local_ips[0] || "No LAN IP"}
+            </button>
             {!isTauriRuntime() && (
               <span className="pill amber">UI Preview Mode</span>
             )}
@@ -290,8 +304,20 @@ export function App() {
               onScan={() =>
                 runAction(
                   () => api.triggerDiscoveryScan(),
-                  "Broadcast discovery scan sent"
+                  "Broadcast discovery scan sent across all adapters"
                 )
+              }
+              onProbeIp={(ip) =>
+                runAction(
+                  () => api.probePeerIp(ip),
+                  `Sent direct discovery probe to ${ip}`
+                )
+              }
+              onConfigureFirewall={() =>
+                runAction(async () => {
+                  const msg = await api.configureWindowsFirewall();
+                  showToast(msg);
+                })
               }
               onPairPeer={(peer, pos) =>
                 runAction(
@@ -417,6 +443,22 @@ export function App() {
                   () => api.setListenPort(port),
                   `Switched KVM listen port to UDP :${port}`
                 )
+              }
+              onRefreshIps={() =>
+                runAction(async () => {
+                  const ips = await api.refreshLocalIps();
+                  showToast(
+                    ips.length > 0
+                      ? `Active LAN IP: ${ips[0]}`
+                      : "No active LAN IPv4 found"
+                  );
+                })
+              }
+              onConfigureFirewall={() =>
+                runAction(async () => {
+                  const msg = await api.configureWindowsFirewall();
+                  showToast(msg);
+                })
               }
             />
           )}

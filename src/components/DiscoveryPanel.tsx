@@ -1,8 +1,11 @@
+import { useState } from "react";
 import {
   Check,
   Laptop,
   Radar,
   RefreshCw,
+  Search,
+  Shield,
   ShieldAlert,
   X,
 } from "lucide-react";
@@ -16,6 +19,8 @@ interface DiscoveryPanelProps {
   snapshot: AppSnapshot;
   peers: DiscoveredPeer[];
   onScan: () => void;
+  onProbeIp: (ip: string) => void;
+  onConfigureFirewall: () => void;
   onPairPeer: (peer: DiscoveredPeer, pos: EdgePosition) => void;
   onApproveAttempt: (fingerprint: string) => void;
   onDismissAttempt: (fingerprint: string) => void;
@@ -27,12 +32,21 @@ export function DiscoveryPanel({
   snapshot,
   peers,
   onScan,
+  onProbeIp,
+  onConfigureFirewall,
   onPairPeer,
   onApproveAttempt,
   onDismissAttempt,
 }: DiscoveryPanelProps) {
+  const [probeIp, setProbeIp] = useState("");
   const isAuthorized = (fp: string) =>
     Boolean(snapshot.authorized_keys[fp.toLowerCase()]);
+
+  const handleProbeSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!probeIp.trim()) return;
+    onProbeIp(probeIp.trim());
+  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
@@ -84,28 +98,66 @@ export function DiscoveryPanel({
 
       {/* Active LAN Discovery Grid */}
       <div className="panel">
-        <div className="panel-header">
+        <div className="panel-header" style={{ flexWrap: "wrap" }}>
           <div>
             <h2 className="panel-title">
               <Radar size={16} color="var(--accent-cyan)" />
               LAN Auto-Discovery Radar
             </h2>
             <p className="panel-subtitle">
-              Automatically discovers BorderControl nodes on your local network
-              (UDP :4243) and measures live RTT ping. Click any edge to 1-click
+              Discovers BorderControl nodes across all active LAN adapters (UDP
+              :4243) and measures live RTT ping. Click any edge to 1-click
               authorize &amp; link.
             </p>
           </div>
-          <button
-            id="btn-rescan-lan"
-            type="button"
-            className="btn btn-sm"
-            onClick={onScan}
-          >
-            <RefreshCw size={13} />
-            Broadcast Scan
-          </button>
+          <div style={{ display: "flex", gap: 8 }}>
+            {snapshot.os_name === "Windows" && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={onConfigureFirewall}
+              >
+                <Shield size={13} />
+                Allow Firewall Ports
+              </button>
+            )}
+            <button
+              id="btn-rescan-lan"
+              type="button"
+              className="btn btn-sm"
+              onClick={onScan}
+            >
+              <RefreshCw size={13} />
+              Broadcast Scan
+            </button>
+          </div>
         </div>
+
+        {/* Direct Unicast Probe Fallback */}
+        <form
+          onSubmit={handleProbeSubmit}
+          style={{
+            display: "flex",
+            gap: 8,
+            alignItems: "center",
+            marginBottom: 16,
+          }}
+        >
+          <input
+            className="input mono"
+            style={{ maxWidth: 260 }}
+            placeholder="Direct probe IP (e.g. 192.168.1.58)"
+            value={probeIp}
+            onChange={(e) => setProbeIp(e.target.value)}
+          />
+          <button type="submit" className="btn btn-primary btn-sm">
+            <Search size={13} />
+            Probe Peer IP
+          </button>
+          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+            Use if your router or VPN blocks LAN broadcast discovery
+          </span>
+        </form>
 
         {peers.length === 0 ? (
           <div

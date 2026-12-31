@@ -518,6 +518,26 @@ export const api = {
     return invoke("trigger_discovery_scan");
   },
 
+  async refreshLocalIps(): Promise<string[]> {
+    if (!isTauriRuntime()) return [...mockSnapshot.local_ips];
+    return invoke<string[]>("refresh_local_ips");
+  },
+
+  async probePeerIp(ip: string): Promise<void> {
+    if (!isTauriRuntime()) {
+      appendMockLog("INFO", "bordercontrol_lib::discovery", `sent direct discovery probe to ${ip}:4243`);
+      return;
+    }
+    return invoke("probe_peer_ip", { ip });
+  },
+
+  async configureWindowsFirewall(): Promise<string> {
+    if (!isTauriRuntime()) {
+      return "Opened UDP 4242, UDP 4243, and TCP 4244 in Windows Firewall";
+    }
+    return invoke<string>("configure_windows_firewall");
+  },
+
   async getClipboardHistory(): Promise<ClipboardEntry[]> {
     if (!isTauriRuntime()) return structuredClone(mockClipboard);
     return invoke<ClipboardEntry[]>("get_clipboard_history");
