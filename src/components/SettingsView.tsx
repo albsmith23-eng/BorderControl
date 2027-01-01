@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Monitor,
   Network,
   RefreshCw,
   RotateCw,
@@ -9,17 +10,23 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
-import type { AppSettings, AppSnapshot } from "../types/bordercontrol";
+import type {
+  AppSettings,
+  AppSnapshot,
+  RdpShadowStatus,
+} from "../types/bordercontrol";
 
 interface SettingsViewProps {
   snapshot: AppSnapshot;
   settings: AppSettings;
   autostart: boolean;
+  rdpShadowStatus: RdpShadowStatus | null;
   onUpdateSettings: (next: AppSettings) => void;
   onToggleAutostart: (enabled: boolean) => void;
   onChangeListenPort: (port: number) => void;
   onRefreshIps: () => void;
   onConfigureFirewall: () => void;
+  onConfigureRdpShadowing: (mode: number) => void;
   onOpenMacosAccessibility: () => void;
   onPromptMacosAccessibility: () => void;
   onRelaunchApp: () => void;
@@ -30,11 +37,13 @@ export function SettingsView({
   snapshot,
   settings,
   autostart,
+  rdpShadowStatus,
   onUpdateSettings,
   onToggleAutostart,
   onChangeListenPort,
   onRefreshIps,
   onConfigureFirewall,
+  onConfigureRdpShadowing,
   onOpenMacosAccessibility,
   onPromptMacosAccessibility,
   onRelaunchApp,
@@ -52,6 +61,17 @@ export function SettingsView({
   const [defaultCidr, setDefaultCidr] = useState(
     settings.default_scan_cidr ?? ""
   );
+  const [savedSubnets, setSavedSubnets] = useState(
+    (settings.scan_subnets ?? []).join(", ")
+  );
+  const [wanTimeoutMs, setWanTimeoutMs] = useState(
+    String(settings.wan_scan_timeout_ms ?? 650)
+  );
+  const [shadowHostMode, setShadowHostMode] = useState<number>(
+    rdpShadowStatus?.shadow_mode && rdpShadowStatus.shadow_mode >= 1 && rdpShadowStatus.shadow_mode <= 4
+      ? rdpShadowStatus.shadow_mode
+      : 1
+  );
 
   const handleSaveNetwork = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,6 +79,14 @@ export function SettingsView({
     if (parsedListen > 0 && parsedListen <= 65535 && parsedListen !== snapshot.listen_port) {
       onChangeListenPort(parsedListen);
     }
+    const parsedSubnets = savedSubnets
+      .split(/[,;\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const parsedWanTimeout = Math.max(
+      350,
+      Math.min(3000, Number(wanTimeoutMs) || 650)
+    );
     onUpdateSettings({
       ...settings,
       device_alias: alias.trim() || null,
@@ -66,6 +94,8 @@ export function SettingsView({
       clipboard_port: Number(clipboardPort) || 4244,
       putty_path: puttyPath.trim() || null,
       default_scan_cidr: defaultCidr.trim() || null,
+      scan_subnets: parsedSubnets,
+      wan_scan_timeout_ms: parsedWanTimeout,
     });
   };
 
@@ -257,14 +287,40 @@ export function SettingsView({
           </div>
           <div className="field-group">
             <label className="field-label" htmlFor="set-cidr">
-              Default LAN Scan Range
+              Default LAN / WAN Scan Range
             </label>
             <input
               id="set-cidr"
               className="input mono"
-              placeholder="192.168.1.0/24"
+              placeholder="192.168.1.0/24, 10.0.20.0/24"
               value={defaultCidr}
               onChange={(e) => setDefaultCidr(e.target.value)}
+            />
+          </div>
+          <div className="field-group">
+            <label className="field-label" htmlFor="set-wan-timeout">
+              WAN / Routed Probe Timeout (ms)
+            </label>
+            <input
+              id="set-wan-timeout"
+              className="input mono"
+              type="number"
+              min={350}
+              max={3000}
+              value={wanTimeoutMs}
+              onChange={(e) => setWanTimeoutMs(e.target.value)}
+            />
+          </div>
+          <div className="field-group" style={{ gridColumn: "1 / -1" }}>
+            <label className="field-label" htmlFor="set-subnets">
+              Saved Multi-Subnet LAN &amp; WAN Scan Targets (comma-separated CIDRs, ranges, or hostnames)
+            </label>
+            <input
+              id="set-subnets"
+              className="input mono"
+              placeholder="192.168.1.0/24, 10.0.20.0/24, 172.16.10.0/24, office.example.com"
+              value={savedSubnets}
+              onChange={(e) => setSavedSubnets(e.target.value)}
             />
           </div>
         </div>
@@ -304,6 +360,129 @@ export function SettingsView({
           </div>
         )}
       </form>
+
+      {/* Windows RDP Session Shadowing (Non-Disruptive Remote Support) */}
+      <div className="panel">
+        <div className="panel-header">
+          <div>
+            <h2 className="panel-title">
+              <Monitor size={16} color="var(--accent-cyan)" />
+              RDP Session Shadowing (Keep Active User Signed In)
+            </h2>
+            <p className="panel-subtitle">
+              Attach to an active Windows desktop session via <code>mstsc /shadow</code>{" "}
+              so connecting over RDP never boots the local user out of their session.
+            </p>
+          </div>
+          {rdpShadowStatus?.supported && (
+            <span
+              className={`pill ${
+                rdpShadowStatus.rdp_enabled &&
+                rdpShadowStatus.remote_rpc_enabled &&
+                rdpShadowStatus.shadow_mode &&
+                rdpShadowStatus.shadow_mode > 0
+                  ? "green"
+                  : "amber"
+              }`}
+            >
+              {rdpShadowStatus.summary}
+            </span>
+          )}
+        </div>
+
+        <div className="data-list">
+          <div className="data-row">
+            <div>
+              <div style={{ fontWeight: 600 }}>Shadow Active Session by Default on RDP Launch</div>
+              <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                Queries the remote Windows session ID and launches <code>mstsc /shadow</code>{" "}
+                instead of displacing the logged-in user
+              </div>
+            </div>
+            <button
+              type="button"
+              className={`switch ${settings.rdp_shadow_enabled ? "on" : ""}`}
+              onClick={() =>
+                onUpdateSettings({
+                  ...settings,
+                  rdp_shadow_enabled: !settings.rdp_shadow_enabled,
+                })
+              }
+            />
+          </div>
+
+          <div className="data-row">
+            <div>
+              <div style={{ fontWeight: 600 }}>Interactive Control (<code>/control</code>)</div>
+              <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                Allow mouse and keyboard control during shadow sessions (turn off for view-only)
+              </div>
+            </div>
+            <button
+              type="button"
+              className={`switch ${settings.rdp_shadow_control ? "on" : ""}`}
+              onClick={() =>
+                onUpdateSettings({
+                  ...settings,
+                  rdp_shadow_control: !settings.rdp_shadow_control,
+                })
+              }
+            />
+          </div>
+
+          <div className="data-row">
+            <div>
+              <div style={{ fontWeight: 600 }}>Skip User Consent Prompt (<code>/noConsentPrompt</code>)</div>
+              <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                Requires Shadow Mode 2 or 4 enabled on the target Windows host (for unattended PCs)
+              </div>
+            </div>
+            <button
+              type="button"
+              className={`switch ${settings.rdp_shadow_no_consent ? "on" : ""}`}
+              onClick={() =>
+                onUpdateSettings({
+                  ...settings,
+                  rdp_shadow_no_consent: !settings.rdp_shadow_no_consent,
+                })
+              }
+            />
+          </div>
+
+          {snapshot.os_name === "Windows" && (
+            <div className="data-row">
+              <div>
+                <div style={{ fontWeight: 600 }}>Enable RDP Session Shadowing on This PC</div>
+                <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                  Turns on Remote Desktop, <code>AllowRemoteRPC</code>, Terminal Services Shadow policy,
+                  and Firewall rules so other PCs can shadow this desktop without kicking you out.
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                <select
+                  className="select"
+                  style={{ width: 205, padding: "5px 8px", fontSize: 12 }}
+                  value={shadowHostMode}
+                  onChange={(e) => setShadowHostMode(Number(e.target.value))}
+                >
+                  <option value={1}>1 · Full Control (Prompt)</option>
+                  <option value={2}>2 · Full Control (No Prompt)</option>
+                  <option value={3}>3 · View-Only (Prompt)</option>
+                  <option value={4}>4 · View-Only (No Prompt)</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => onConfigureRdpShadowing(shadowHostMode)}
+                >
+                  <Shield size={13} />
+                  Apply Host Policy
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
 
       {/* Platform Permissions, Admin Elevation & Attribution */}
       <div className="panel">

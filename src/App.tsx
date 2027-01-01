@@ -17,6 +17,7 @@ import type {
   LogEntry,
   NavTab,
   NetworkTopologyState,
+  RdpShadowStatus,
 } from "./types/bordercontrol";
 import { Sidebar } from "./components/Sidebar";
 import { DashboardView } from "./components/DashboardView";
@@ -44,8 +45,8 @@ const TAB_TITLES: Record<NavTab, { title: string; subtitle: string }> = {
     subtitle: "UniFi OS-style live infrastructure graph with 1-click RDP, Web & PuTTY launchers",
   },
   scanner: {
-    title: "Advanced LAN Scanner",
-    subtitle: "Discover switches, routers, VM hosts, VMs, PCs & printers and probe open ports",
+    title: "Multi-Subnet & WAN Scanner",
+    subtitle: "Scan multiple local LAN subnets, routed VLANs, and WAN hosts with 1-click RDP Shadow & PuTTY",
   },
   discovery: {
     title: "KVM Radar & Pairing",
@@ -80,6 +81,9 @@ export function App() {
   const [autostart, setAutostart] = useState<boolean>(false);
   const [peers, setPeers] = useState<DiscoveredPeer[]>([]);
   const [topology, setTopology] = useState<NetworkTopologyState | null>(null);
+  const [rdpShadowStatus, setRdpShadowStatus] = useState<RdpShadowStatus | null>(
+    null
+  );
   const [clipboardHistory, setClipboardHistory] = useState<ClipboardEntry[]>(
     []
   );
@@ -102,7 +106,7 @@ export function App() {
 
     (async () => {
       try {
-        const [snap, cfg, auto, disc, cbHist, initLogs, netTopo] =
+        const [snap, cfg, auto, disc, cbHist, initLogs, netTopo, shadowStat] =
           await Promise.all([
             api.getSnapshot(),
             api.getSettings(),
@@ -111,6 +115,7 @@ export function App() {
             api.getClipboardHistory(),
             api.getLogs(),
             api.getNetworkTopology(),
+            api.getWindowsRdpShadowStatus().catch(() => null),
           ]);
         if (!mounted) return;
         setSnapshot(snap);
@@ -120,6 +125,7 @@ export function App() {
         setClipboardHistory(cbHist);
         setLogs(initLogs);
         setTopology(netTopo);
+        setRdpShadowStatus(shadowStat);
       } catch (err) {
         console.error("Failed to initialize BorderControl state:", err);
       }
@@ -558,15 +564,16 @@ export function App() {
           {activeTab === "scanner" && (
             <LanScannerView
               topology={topology}
+              settings={settings}
               defaultCidr={defaultCidr}
               onStartScan={(cidr) =>
                 runAction(
                   () => api.startLanScan(cidr),
-                  `Started LAN scan on ${cidr}`
+                  `Started network scan on ${cidr}`
                 )
               }
               onCancelScan={() =>
-                runAction(() => api.cancelLanScan(), "LAN scan stopped")
+                runAction(() => api.cancelLanScan(), "Network scan stopped")
               }
               onRescanDevice={async (id) => {
                 await runAction(
@@ -591,6 +598,12 @@ export function App() {
                   () => api.clearScannedDevices(),
                   "Cleared auto-scanned hosts"
                 )
+              }
+              onUpdateSettings={(next) =>
+                runAction(async () => {
+                  const saved = await api.updateSettings(next);
+                  setSettings(saved);
+                }, "Saved scan subnet preset")
               }
               onLaunchAction={(params) =>
                 runAction(async () => {
@@ -736,6 +749,7 @@ export function App() {
               snapshot={snapshot}
               settings={settings}
               autostart={autostart}
+              rdpShadowStatus={rdpShadowStatus}
               onUpdateSettings={(next) =>
                 runAction(async () => {
                   const saved = await api.updateSettings(next);
@@ -767,6 +781,14 @@ export function App() {
               onConfigureFirewall={() =>
                 runAction(async () => {
                   const msg = await api.configureWindowsFirewall();
+                  showToast(msg);
+                })
+              }
+              onConfigureRdpShadowing={(mode) =>
+                runAction(async () => {
+                  const msg = await api.configureWindowsRdpShadowing(mode);
+                  const refreshed = await api.getWindowsRdpShadowStatus().catch(() => null);
+                  setRdpShadowStatus(refreshed);
                   showToast(msg);
                 })
               }

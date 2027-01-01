@@ -27,6 +27,12 @@ pub struct AppSettings {
     pub unifi_username: Option<String>,
     pub unifi_api_key: Option<String>,
     pub unifi_ignore_tls: bool,
+    // v2.1 RDP Session Shadowing & Multi-Subnet / WAN Scanning
+    pub rdp_shadow_enabled: bool,
+    pub rdp_shadow_control: bool,
+    pub rdp_shadow_no_consent: bool,
+    pub scan_subnets: Vec<String>,
+    pub wan_scan_timeout_ms: u64,
 }
 
 impl Default for AppSettings {
@@ -50,6 +56,11 @@ impl Default for AppSettings {
             unifi_username: None,
             unifi_api_key: None,
             unifi_ignore_tls: true,
+            rdp_shadow_enabled: true,
+            rdp_shadow_control: true,
+            rdp_shadow_no_consent: false,
+            scan_subnets: Vec::new(),
+            wan_scan_timeout_ms: 650,
         }
     }
 }

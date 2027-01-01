@@ -325,7 +325,11 @@ export function NetworkTopologyView({
     setShowAddForm(false);
   };
 
-  const selectedActions = selectedDevice ? getDeviceActions(selectedDevice) : [];
+  const selectedActions = selectedDevice
+    ? getDeviceActions(selectedDevice, {
+        rdpShadowEnabled: settings.rdp_shadow_enabled,
+      })
+    : [];
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -644,7 +648,9 @@ export function NetworkTopologyView({
                 {/* Interactive Device Nodes */}
                 {layout.nodes.map(({ device, x, y }) => {
                   const isSel = selectedDevice?.id === device.id;
-                  const actions = getDeviceActions(device);
+                  const actions = getDeviceActions(device, {
+                    rdpShadowEnabled: settings.rdp_shadow_enabled,
+                  });
                   const primaryAction = actions.find((a) => a.primary) ?? actions[0];
                   return (
                     <div
@@ -841,7 +847,10 @@ export function NetworkTopologyView({
                         })
                       }
                     >
-                      {act.action === "rdp" && <Monitor size={13} />}
+                      {(act.action === "rdp" ||
+                        act.action === "rdp_shadow" ||
+                        act.action === "rdp_view" ||
+                        act.action === "rdp_standard") && <Monitor size={13} />}
                       {(act.action === "http" || act.action === "https" || act.action === "web") && (
                         <ExternalLink size={13} />
                       )}
@@ -917,7 +926,9 @@ export function NetworkTopologyView({
                         onClick={() => {
                           const action =
                             op.port === 3389
-                              ? "rdp"
+                              ? settings.rdp_shadow_enabled
+                                ? "rdp_shadow"
+                                : "rdp_standard"
                               : op.port === 22
                                 ? "ssh"
                                 : op.port === 23
@@ -946,6 +957,23 @@ export function NetworkTopologyView({
 
               {/* Device Metadata & Topology Parent */}
               <div className="data-list">
+                {selectedDevice.subnet && (
+                  <div className="data-row" style={{ padding: "8px 10px" }}>
+                    <span style={{ color: "var(--text-muted)", fontSize: 12 }}>Subnet / Scope</span>
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontFamily: "var(--font-mono)",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 6,
+                      }}
+                    >
+                      {selectedDevice.subnet}
+                      {selectedDevice.is_wan && <span className="pill amber">WAN</span>}
+                    </span>
+                  </div>
+                )}
                 <div className="data-row" style={{ padding: "8px 10px" }}>
                   <span style={{ color: "var(--text-muted)", fontSize: 12 }}>Vendor</span>
                   <span style={{ fontSize: 12.5, fontWeight: 500 }}>

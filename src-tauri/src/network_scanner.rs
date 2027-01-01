@@ -91,6 +91,8 @@ pub struct NetworkDevice {
     pub is_unifi_managed: bool,
     pub is_local_host: bool,
     pub has_kvm: bool,
+    pub subnet: Option<String>,
+    pub is_wan: bool,
     pub last_seen_iso: String,
 }
 
@@ -114,6 +116,8 @@ impl Default for NetworkDevice {
             is_unifi_managed: false,
             is_local_host: false,
             has_kvm: false,
+            subnet: None,
+            is_wan: false,
             last_seen_iso: Utc::now().to_rfc3339(),
         }
     }
@@ -147,6 +151,7 @@ pub struct NetworkTopologyState {
     pub devices: Vec<NetworkDevice>,
     pub scan: ScanProgress,
     pub gateway_ip: Option<String>,
+    pub local_subnets: Vec<String>,
     pub unifi_connected: bool,
     pub unifi_controller_name: Option<String>,
     pub unifi_last_sync: Option<String>,
@@ -208,6 +213,7 @@ impl NetworkInventory {
             devices: list,
             scan: self.scan_progress.read().clone(),
             gateway_ip: self.gateway_ip.read().clone(),
+            local_subnets: detect_local_cidrs(),
             unifi_connected,
             unifi_controller_name,
             unifi_last_sync,
@@ -274,6 +280,8 @@ impl NetworkInventory {
                     is_unifi_managed: false,
                     is_local_host: true,
                     has_kvm: true,
+                    subnet: Some(ipv4_subnet_label(primary_ip)),
+                    is_wan: false,
                     last_seen_iso: Utc::now().to_rfc3339(),
                 },
             );
@@ -439,8 +447,18 @@ impl NetworkInventory {
             .parse()
             .map_err(|_| format!("Invalid IPv4 address '{}'", existing.ip))?;
 
-        let (ports, rtt) = scan_host_ports(ip, Duration::from_millis(450)).await;
-        let arp_table = read_os_arp_table();
+        let is_wan = !is_private_or_local_ipv4(ip);
+        let timeout = if is_wan {
+            Duration::from_millis(800)
+        } else {
+            Duration::from_millis(450)
+        };
+        let (ports, rtt) = scan_host_ports(ip, timeout).await;
+        let arp_table = if is_wan {
+            HashMap::new()
+        } else {
+            read_os_arp_table()
+        };
         let mac = existing
             .mac
             .clone()
@@ -455,6 +473,14 @@ impl NetworkInventory {
         updated.mac = mac;
         updated.vendor = vendor;
         updated.latency_ms = rtt;
+        updated.is_wan = is_wan;
+        if updated.subnet.is_none() {
+            updated.subnet = Some(if is_wan {
+                "WAN / Public".to_string()
+            } else {
+                ipv4_subnet_label(ip)
+            });
+        }
         updated.status = if !updated.open_ports.is_empty() || rtt.is_some() {
             "online".to_string()
         } else {
@@ -475,11 +501,30 @@ impl NetworkInventory {
         Ok(self.upsert_device(app, updated))
     }
 
-    pub fn start_lan_scan(self: Arc<Self>, app: AppHandle, target_range: String) -> Result<(), String> {
-        let ips = parse_ip_range(&target_range)?;
-        if ips.is_empty() {
-            return Err("No valid IPv4 addresses in scan range".to_string());
+    pub fn start_lan_scan(
+        self: Arc<Self>,
+        app: AppHandle,
+        target_range: String,
+        wan_timeout_ms: u64,
+    ) -> Result<(), String> {
+        let trimmed = target_range.trim().to_string();
+        if trimmed.is_empty() {
+            return Err("Scan range cannot be empty".to_string());
         }
+
+        // Validate immediately if purely IP/CIDR/ranges; DNS hostnames resolve asynchronously below
+        let has_hostname_token = split_target_tokens(&trimmed)
+            .iter()
+            .any(|tok| parse_single_ip_token(tok).is_err() && looks_like_hostname(tok));
+        let pre_parsed_ips = if has_hostname_token {
+            None
+        } else {
+            let ips = parse_ip_range(&trimmed)?;
+            if ips.is_empty() {
+                return Err("No valid IPv4 addresses in scan range".to_string());
+            }
+            Some(ips)
+        };
 
         // Cancel any previous scan cleanly
         if let Some(prev) = self.scan_cancel.write().take() {
@@ -492,34 +537,87 @@ impl NetworkInventory {
         let gw = detect_default_gateway();
         *self.gateway_ip.write() = gw.clone();
 
+        let local_prefixes: std::collections::HashSet<[u8; 3]> = detect_local_ipv4s()
+            .into_iter()
+            .map(|ip| {
+                let o = ip.octets();
+                [o[0], o[1], o[2]]
+            })
+            .collect();
+        let wan_fast_timeout = Duration::from_millis(wan_timeout_ms.clamp(350, 3000));
+        let wan_port_timeout = Duration::from_millis((wan_timeout_ms + 250).clamp(500, 3500));
+
         {
             let mut p = self.scan_progress.write();
             p.running = true;
-            p.cidr = target_range.clone();
+            p.cidr = trimmed.clone();
             p.scanned = 0;
-            p.total = ips.len();
+            p.total = pre_parsed_ips.as_ref().map_or(0, Vec::len);
             p.found = 0;
-            p.phase = "scanning".to_string();
+            p.phase = if pre_parsed_ips.is_some() {
+                "scanning".to_string()
+            } else {
+                "resolving".to_string()
+            };
         }
         self.emit(&app);
 
-        log::info!(
-            "starting LAN scan across {} ({} addresses)",
-            target_range,
-            ips.len()
-        );
-
         let inv = Arc::clone(&self);
         tauri::async_runtime::spawn(async move {
+            let (ips, resolved_labels) = match pre_parsed_ips {
+                Some(list) => (list, HashMap::new()),
+                None => match resolve_scan_targets(&trimmed).await {
+                    Ok(res) => res,
+                    Err(err) => {
+                        log::warn!("scan target resolution failed for '{trimmed}': {err}");
+                        let mut p = inv.scan_progress.write();
+                        p.running = false;
+                        p.phase = "error".to_string();
+                        drop(p);
+                        inv.emit(&app);
+                        return;
+                    }
+                },
+            };
+
+            if ips.is_empty() || cancel.is_cancelled() {
+                let mut p = inv.scan_progress.write();
+                p.running = false;
+                p.phase = if cancel.is_cancelled() {
+                    "cancelled".to_string()
+                } else {
+                    "complete".to_string()
+                };
+                drop(p);
+                inv.emit(&app);
+                return;
+            }
+
+            {
+                let mut p = inv.scan_progress.write();
+                p.total = ips.len();
+                p.phase = "scanning".to_string();
+            }
+            inv.emit(&app);
+
+            log::info!(
+                "starting network scan across {} ({} target host(s), WAN timeout {}ms)",
+                trimmed,
+                ips.len(),
+                wan_fast_timeout.as_millis()
+            );
+
             // Seed with existing ARP table before & after sweep
             let initial_arp = tokio::task::spawn_blocking(read_os_arp_table)
                 .await
                 .unwrap_or_default();
 
-            let semaphore = Arc::new(Semaphore::new(64));
+            let semaphore = Arc::new(Semaphore::new(96));
             let scanned_counter = Arc::new(std::sync::atomic::AtomicUsize::new(0));
             let found_counter = Arc::new(std::sync::atomic::AtomicUsize::new(0));
             let total = ips.len();
+            let local_prefixes_arc = Arc::new(local_prefixes);
+            let labels_arc = Arc::new(resolved_labels);
 
             let mut handles = Vec::with_capacity(total);
             for ip in ips {
@@ -531,6 +629,8 @@ impl NetworkInventory {
                 let found_ref = Arc::clone(&found_counter);
                 let arp_mac = initial_arp.get(&ip.to_string()).cloned();
                 let gw_clone = gw.clone();
+                let prefixes_ref = Arc::clone(&local_prefixes_arc);
+                let labels_ref = Arc::clone(&labels_arc);
 
                 let h = tauri::async_runtime::spawn(async move {
                     let _permit = tokio::select! {
@@ -545,30 +645,49 @@ impl NetworkInventory {
                     }
 
                     let ip_str = ip.to_string();
+                    let o = ip.octets();
+                    let is_direct_lan = prefixes_ref.contains(&[o[0], o[1], o[2]]);
+                    let is_wan = !is_private_or_local_ipv4(ip);
                     let is_gw = gw_clone.as_deref() == Some(ip_str.as_str());
-                    let alive_from_arp = arp_mac.is_some();
+                    let alive_from_arp = is_direct_lan && arp_mac.is_some();
+
+                    let fast_timeout = if is_direct_lan {
+                        Duration::from_millis(240)
+                    } else {
+                        wan_fast_timeout
+                    };
+                    let port_timeout = if is_direct_lan {
+                        Duration::from_millis(320)
+                    } else {
+                        wan_port_timeout
+                    };
 
                     // Quick discovery probe on common ports first
-                    let fast_hit = probe_any_fast_port(ip, Duration::from_millis(240)).await;
+                    let fast_hit = probe_any_fast_port(ip, fast_timeout).await;
                     let is_alive = fast_hit.is_some() || alive_from_arp || is_gw;
 
                     if is_alive && !token.is_cancelled() {
-                        let (open_ports, rtt) = scan_host_ports(ip, Duration::from_millis(320)).await;
+                        let (open_ports, rtt) = scan_host_ports(ip, port_timeout).await;
                         let rtt = rtt.or(fast_hit);
 
                         if !open_ports.is_empty() || alive_from_arp || is_gw {
-                            let vendor = arp_mac
+                            let effective_mac = if is_direct_lan { arp_mac } else { None };
+                            let vendor = effective_mac
                                 .as_deref()
                                 .and_then(lookup_oui_vendor)
                                 .map(String::from);
 
-                            let hostname = resolve_ptr_hostname(ip).await.unwrap_or_else(|| {
-                                if is_gw {
-                                    "Gateway Router".to_string()
-                                } else {
-                                    ip_str.clone()
-                                }
-                            });
+                            let hostname = labels_ref
+                                .get(&ip)
+                                .cloned()
+                                .or_else(|| {
+                                    if is_gw {
+                                        Some("Gateway Router".to_string())
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .unwrap_or_else(|| ip_str.clone());
 
                             let category = classify_device(
                                 &ip_str,
@@ -578,12 +697,17 @@ impl NetworkInventory {
                                 gw_clone.as_deref(),
                             );
                             let has_kvm = open_ports.iter().any(|p| p.port == 4242 || p.port == 4243);
-                            let id = make_device_id(arp_mac.as_deref(), &ip_str);
+                            let id = make_device_id(effective_mac.as_deref(), &ip_str);
+                            let subnet = Some(if is_wan {
+                                "WAN / Public".to_string()
+                            } else {
+                                ipv4_subnet_label(ip)
+                            });
 
                             let dev = NetworkDevice {
                                 id,
                                 ip: ip_str,
-                                mac: arp_mac,
+                                mac: effective_mac,
                                 hostname,
                                 vendor,
                                 category,
@@ -591,13 +715,23 @@ impl NetworkInventory {
                                 latency_ms: rtt,
                                 open_ports,
                                 parent_id: None,
-                                uplink_port: None,
+                                uplink_port: if !is_direct_lan {
+                                    Some(if is_wan {
+                                        "WAN".to_string()
+                                    } else {
+                                        format!("Routed · {}", ipv4_subnet_label(ip))
+                                    })
+                                } else {
+                                    None
+                                },
                                 source: "scan".to_string(),
                                 model: None,
                                 notes: None,
                                 is_unifi_managed: false,
                                 is_local_host: false,
                                 has_kvm,
+                                subnet,
+                                is_wan,
                                 last_seen_iso: Utc::now().to_rfc3339(),
                             };
 
@@ -642,7 +776,7 @@ impl NetworkInventory {
                 };
             }
             log::info!(
-                "LAN scan finished: {} device(s) in inventory",
+                "network scan finished: {} device(s) in inventory",
                 inv.devices.read().len()
             );
             inv.emit(&app);
@@ -791,17 +925,66 @@ pub fn make_device_id(mac: Option<&str>, ip: &str) -> String {
 }
 
 pub fn default_local_cidr() -> String {
-    if let Some(v4) = detect_local_ipv4s().first().copied() {
-        let o = v4.octets();
-        format!("{}.{}.{}.0/24", o[0], o[1], o[2])
-    } else {
-        "192.168.1.0/24".to_string()
-    }
+    detect_local_cidrs()
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| "192.168.1.0/24".to_string())
 }
 
-/// Parses CIDR (`192.168.1.0/24`), dash range (`192.168.1.1-254` or `192.168.1.10-192.168.1.80`), or single IP.
-pub fn parse_ip_range(input: &str) -> Result<Vec<Ipv4Addr>, String> {
-    let s = input.trim();
+/// Detects all active non-link-local IPv4 `/24` subnets across every local network adapter
+/// (including Ethernet, Wi-Fi, VLANs, Tailscale/WireGuard, and VPN tunnels).
+pub fn detect_local_cidrs() -> Vec<String> {
+    let mut cidrs = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for v4 in detect_local_ipv4s() {
+        let label = ipv4_subnet_label(v4);
+        if seen.insert(label.clone()) {
+            cidrs.push(label);
+        }
+    }
+    if cidrs.is_empty() {
+        cidrs.push("192.168.1.0/24".to_string());
+    }
+    cidrs
+}
+
+pub fn ipv4_subnet_label(ip: Ipv4Addr) -> String {
+    let o = ip.octets();
+    format!("{}.{}.{}.0/24", o[0], o[1], o[2])
+}
+
+/// Returns true for RFC1918 private LANs, CGNAT (100.64.0.0/10, e.g. Tailscale/VPN), loopback, and link-local.
+pub fn is_private_or_local_ipv4(ip: Ipv4Addr) -> bool {
+    let o = ip.octets();
+    ip.is_private()
+        || ip.is_loopback()
+        || ip.is_link_local()
+        || (o[0] == 100 && (64..=127).contains(&o[1]))
+}
+
+const MAX_MULTI_SCAN_HOSTS: usize = 4096;
+
+fn split_target_tokens(input: &str) -> Vec<String> {
+    input
+        .split(|c: char| c == ',' || c == ';' || c == '\n' || c == '\r')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+fn looks_like_hostname(token: &str) -> bool {
+    !token.is_empty()
+        && !token.contains('/')
+        && token.chars().any(|c| c.is_ascii_alphabetic())
+        && token
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+}
+
+/// Parses one CIDR (`192.168.1.0/24`), dash range (`192.168.1.1-254` or `10.0.1.10-10.0.1.80`), or single IPv4.
+fn parse_single_ip_token(s: &str) -> Result<Vec<Ipv4Addr>, String> {
+    let s = s.trim();
     if s.is_empty() {
         return Err("Scan range cannot be empty".to_string());
     }
@@ -816,8 +999,8 @@ pub fn parse_ip_range(input: &str) -> Result<Vec<Ipv4Addr>, String> {
             .trim()
             .parse()
             .map_err(|_| format!("Invalid CIDR prefix '/{prefix_part}'"))?;
-        if !(22..=32).contains(&prefix) {
-            return Err("Please use a CIDR prefix between /22 (1022 hosts) and /32".to_string());
+        if !(20..=32).contains(&prefix) {
+            return Err("Please use a CIDR prefix between /20 (4094 hosts) and /32".to_string());
         }
         if prefix == 32 {
             return Ok(vec![base]);
@@ -851,8 +1034,10 @@ pub fn parse_ip_range(input: &str) -> Result<Vec<Ipv4Addr>, String> {
         if e_u < s_u {
             return Err("End IP must be >= start IP".to_string());
         }
-        if e_u - s_u > 1024 {
-            return Err("Scan range is capped at 1024 hosts per sweep".to_string());
+        if (e_u - s_u) as usize >= MAX_MULTI_SCAN_HOSTS {
+            return Err(format!(
+                "Scan range is capped at {MAX_MULTI_SCAN_HOSTS} hosts per sweep"
+            ));
         }
         return Ok((s_u..=e_u).map(Ipv4Addr::from).collect());
     }
@@ -862,6 +1047,92 @@ pub fn parse_ip_range(input: &str) -> Result<Vec<Ipv4Addr>, String> {
         .parse()
         .map_err(|_| format!("Invalid IP or CIDR range '{s}'"))?;
     Ok(vec![single])
+}
+
+/// Parses one or more comma/semicolon/newline-separated CIDRs, dash ranges, or IPv4 addresses
+/// across multiple LAN subnets or WAN hosts (deduplicated, capped at 4096 hosts).
+pub fn parse_ip_range(input: &str) -> Result<Vec<Ipv4Addr>, String> {
+    let tokens = split_target_tokens(input);
+    if tokens.is_empty() {
+        return Err("Scan range cannot be empty".to_string());
+    }
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for tok in tokens {
+        let parsed = parse_single_ip_token(&tok)?;
+        for ip in parsed {
+            if seen.insert(ip) {
+                if out.len() >= MAX_MULTI_SCAN_HOSTS {
+                    return Err(format!(
+                        "Combined multi-subnet scan exceeds limit of {MAX_MULTI_SCAN_HOSTS} hosts"
+                    ));
+                }
+                out.push(ip);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Resolves multi-subnet CIDRs, dash ranges, public WAN IPv4s, and DNS hostnames/FQDNs.
+async fn resolve_scan_targets(
+    input: &str,
+) -> Result<(Vec<Ipv4Addr>, HashMap<Ipv4Addr, String>), String> {
+    let tokens = split_target_tokens(input);
+    if tokens.is_empty() {
+        return Err("Scan range cannot be empty".to_string());
+    }
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut labels = HashMap::new();
+
+    for tok in tokens {
+        if let Ok(parsed) = parse_single_ip_token(&tok) {
+            for ip in parsed {
+                if seen.insert(ip) {
+                    if out.len() >= MAX_MULTI_SCAN_HOSTS {
+                        return Err(format!(
+                            "Combined multi-subnet scan exceeds limit of {MAX_MULTI_SCAN_HOSTS} hosts"
+                        ));
+                    }
+                    out.push(ip);
+                }
+            }
+        } else if looks_like_hostname(&tok) {
+            match tokio::time::timeout(
+                Duration::from_secs(3),
+                tokio::net::lookup_host((tok.as_str(), 80)),
+            )
+            .await
+            {
+                Ok(Ok(addrs)) => {
+                    let mut resolved_any = false;
+                    for sa in addrs {
+                        if let IpAddr::V4(v4) = sa.ip() {
+                            resolved_any = true;
+                            labels.entry(v4).or_insert_with(|| tok.clone());
+                            if seen.insert(v4) && out.len() < MAX_MULTI_SCAN_HOSTS {
+                                out.push(v4);
+                            }
+                        }
+                    }
+                    if !resolved_any {
+                        log::warn!("hostname '{tok}' resolved with no IPv4 records");
+                    }
+                }
+                _ => {
+                    log::warn!("could not resolve WAN/LAN scan hostname '{tok}'");
+                }
+            }
+        } else {
+            return Err(format!("Invalid scan target '{tok}'"));
+        }
+    }
+
+    if out.is_empty() {
+        return Err("No valid or resolvable IPv4 targets found in scan range".to_string());
+    }
+    Ok((out, labels))
 }
 
 async fn probe_any_fast_port(ip: Ipv4Addr, timeout: Duration) -> Option<f64> {
@@ -924,11 +1195,6 @@ pub async fn scan_host_ports(ip: Ipv4Addr, timeout: Duration) -> (Vec<OpenPort>,
     }
     open.sort_by_key(|p| p.port);
     (open, min_rtt)
-}
-
-async fn resolve_ptr_hostname(_ip: Ipv4Addr) -> Option<String> {
-    // Non-blocking best-effort lookup on LAN via OS tools if quick, skipped if slow
-    None
 }
 
 pub fn classify_device(
@@ -1210,7 +1476,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_cidr_and_dash_ranges() {
+    fn parses_cidr_dash_and_multi_subnet_wan_ranges() {
         let cidr = parse_ip_range("192.168.1.0/30").unwrap();
         assert_eq!(
             cidr,
@@ -1220,6 +1486,21 @@ mod tests {
         assert_eq!(dash.len(), 4);
         assert_eq!(dash[0], Ipv4Addr::new(10, 0, 0, 5));
         assert_eq!(dash[3], Ipv4Addr::new(10, 0, 0, 8));
+
+        let multi = parse_ip_range("192.168.1.0/30, 10.0.20.5-6, 1.1.1.1, 192.168.1.1").unwrap();
+        assert_eq!(
+            multi,
+            vec![
+                Ipv4Addr::new(192, 168, 1, 1),
+                Ipv4Addr::new(192, 168, 1, 2),
+                Ipv4Addr::new(10, 0, 20, 5),
+                Ipv4Addr::new(10, 0, 20, 6),
+                Ipv4Addr::new(1, 1, 1, 1),
+            ]
+        );
+        assert!(is_private_or_local_ipv4(Ipv4Addr::new(192, 168, 1, 1)));
+        assert!(is_private_or_local_ipv4(Ipv4Addr::new(100, 64, 0, 5)));
+        assert!(!is_private_or_local_ipv4(Ipv4Addr::new(1, 1, 1, 1)));
     }
 
     #[test]

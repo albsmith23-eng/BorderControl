@@ -103,6 +103,19 @@ export interface AppSettings {
   unifi_username: string | null;
   unifi_api_key: string | null;
   unifi_ignore_tls: boolean;
+  rdp_shadow_enabled: boolean;
+  rdp_shadow_control: boolean;
+  rdp_shadow_no_consent: boolean;
+  scan_subnets: string[];
+  wan_scan_timeout_ms: number;
+}
+
+export interface RdpShadowStatus {
+  supported: boolean;
+  rdp_enabled: boolean;
+  remote_rpc_enabled: boolean;
+  shadow_mode: number | null;
+  summary: string;
 }
 
 export type DeviceCategory =
@@ -142,6 +155,8 @@ export interface NetworkDevice {
   is_unifi_managed: boolean;
   is_local_host: boolean;
   has_kvm: boolean;
+  subnet: string | null;
+  is_wan: boolean;
   last_seen_iso: string;
 }
 
@@ -158,6 +173,7 @@ export interface NetworkTopologyState {
   devices: NetworkDevice[];
   scan: ScanProgress;
   gateway_ip: string | null;
+  local_subnets: string[];
   unifi_connected: boolean;
   unifi_controller_name: string | null;
   unifi_last_sync: string | null;
