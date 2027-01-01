@@ -1,6 +1,6 @@
 [package]
 name = "bordercontrol"
-version = "2.0.0"
+version = "2.0.1"
 description = "BorderControl v2 — Cross-Platform Software KVM, UniFi OS Network Topology & Advanced LAN Scanner"
 authors = ["albsmith23-eng", "Ferdinand Schober (upstream LanMouse)"]
 license = "GPL-3.0-or-later"

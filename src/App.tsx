@@ -12,6 +12,7 @@ import type {
   NetworkTopologyState,
 } from "./types/bordercontrol";
 import { Sidebar } from "./components/Sidebar";
+import { DashboardView } from "./components/DashboardView";
 import { TopologyMap } from "./components/TopologyMap";
 import { NetworkTopologyView } from "./components/NetworkTopologyView";
 import { LanScannerView } from "./components/LanScannerView";
@@ -23,6 +24,10 @@ import { TelemetryLogsView } from "./components/TelemetryLogsView";
 import { SettingsView } from "./components/SettingsView";
 
 const TAB_TITLES: Record<NavTab, { title: string; subtitle: string }> = {
+  overview: {
+    title: "Dashboard Overview",
+    subtitle: "Unified Software KVM status, UniFi OS network inventory, and 1-click quick connect",
+  },
   topology: {
     title: "KVM Screen Layout",
     subtitle: "Drag devices onto borders to configure seamless edge crossing",
@@ -62,7 +67,7 @@ const TAB_TITLES: Record<NavTab, { title: string; subtitle: string }> = {
 };
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<NavTab>("topology");
+  const [activeTab, setActiveTab] = useState<NavTab>("overview");
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [autostart, setAutostart] = useState<boolean>(false);
@@ -263,6 +268,64 @@ export function App() {
             <div className="alert-banner danger">
               <span>Engine Notice: {snapshot.daemon_error}</span>
             </div>
+          )}
+
+          {activeTab === "overview" && (
+            <DashboardView
+              snapshot={snapshot}
+              settings={settings}
+              peers={peers}
+              topology={topology}
+              clipboardHistory={clipboardHistory}
+              logs={logs}
+              defaultCidr={defaultCidr}
+              onNavigate={setActiveTab}
+              onStartScan={(cidr) =>
+                runAction(
+                  () => api.startLanScan(cidr),
+                  `Started LAN scan on ${cidr}`
+                )
+              }
+              onToggleLock={() =>
+                runAction(
+                  () => api.setCaptureLocked(!snapshot.capture_locked),
+                  snapshot.capture_locked
+                    ? "Screen borders unlocked"
+                    : "Cursor locked to local screen"
+                )
+              }
+              onReleaseCursor={() =>
+                runAction(() => api.releaseCursor(), "Cursor released to host")
+              }
+              onPushClipboard={() =>
+                runAction(async () => {
+                  const count = await api.pushClipboardNow();
+                  showToast(`Clipboard pushed to ${count} peer(s)`);
+                })
+              }
+              onConfigureFirewall={() =>
+                runAction(async () => {
+                  const msg = await api.configureWindowsFirewall();
+                  showToast(msg);
+                })
+              }
+              onToggleClient={(handle, active) =>
+                runAction(
+                  () => api.activateClient(handle, active),
+                  active ? `Armed device #${handle}` : `Paused device #${handle}`
+                )
+              }
+              onCopyText={(text, label) => {
+                navigator.clipboard?.writeText(text).catch(() => {});
+                showToast(label);
+              }}
+              onLaunchAction={(params) =>
+                runAction(async () => {
+                  const msg = await api.launchDeviceAction(params);
+                  showToast(msg);
+                })
+              }
+            />
           )}
 
           {activeTab === "topology" && (

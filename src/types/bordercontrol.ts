@@ -183,6 +183,7 @@ export interface UnifiConnectConfig {
 }
 
 export type NavTab =
+  | "overview"
   | "topology"
   | "network"
   | "scanner"

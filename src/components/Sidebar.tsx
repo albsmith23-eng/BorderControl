@@ -2,6 +2,7 @@ import {
   Activity,
   Clipboard,
   Keyboard,
+  LayoutDashboard,
   LayoutGrid,
   Lock,
   Network,
@@ -40,6 +41,11 @@ export function Sidebar({
     badge?: string | number;
     badgeTone?: "live" | "alert";
   }> = [
+    {
+      id: "overview",
+      label: "Overview",
+      icon: <LayoutDashboard size={16} />,
+    },
     {
       id: "topology",
       label: "KVM Layout",

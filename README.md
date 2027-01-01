@@ -4,19 +4,19 @@
 
 ---
 
-## Downloads (`v2.0.0`)
+## Downloads (`v2.0.1`)
 
-Download the installer for your OS from the [**v2.0.0 GitHub Release**](https://github.com/albsmith23-eng/BorderControl/releases/tag/v2.0.0):
+Download the installer for your OS from the [**v2.0.1 GitHub Release**](https://github.com/albsmith23-eng/BorderControl/releases/tag/v2.0.1):
 
 | Platform | File | Type |
 | :--- | :--- | :--- |
-| **Windows 10 / 11 (x64)** | [`BorderControl_2.0.0_x64-setup.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.0/BorderControl_2.0.0_x64-setup.exe) | NSIS Setup Installer *(Recommended)* |
-| **Windows 10 / 11 (x64)** | [`BorderControl_2.0.0_x64_en-US.msi`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.0/BorderControl_2.0.0_x64_en-US.msi) | Windows MSI Installer |
-| **Windows 10 / 11 (x64)** | [`BorderControl-windows-x64-portable.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.0/BorderControl-windows-x64-portable.exe) | Standalone Portable `.exe` |
-| **macOS (Apple Silicon M1–M4)** | [`BorderControl_2.0.0_aarch64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.0/BorderControl_2.0.0_aarch64.dmg) | macOS Disk Image (`.dmg`) |
-| **macOS (Intel x64)** | [`BorderControl_2.0.0_x64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.0/BorderControl_2.0.0_x64.dmg) | macOS Disk Image (`.dmg`) |
-| **Linux (Ubuntu / Debian x64)** | [`BorderControl_2.0.0_amd64.deb`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.0/BorderControl_2.0.0_amd64.deb) | Debian Package (`.deb`) |
-| **Linux (Universal x64)** | [`BorderControl_2.0.0_amd64.AppImage`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.0/BorderControl_2.0.0_amd64.AppImage) | Portable AppImage |
+| **Windows 10 / 11 (x64)** | [`BorderControl_2.0.1_x64-setup.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_x64-setup.exe) | NSIS Setup Installer *(Recommended)* |
+| **Windows 10 / 11 (x64)** | [`BorderControl_2.0.1_x64_en-US.msi`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_x64_en-US.msi) | Windows MSI Installer |
+| **Windows 10 / 11 (x64)** | [`BorderControl-windows-x64-portable.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl-windows-x64-portable.exe) | Standalone Portable `.exe` |
+| **macOS (Apple Silicon M1–M4)** | [`BorderControl_2.0.1_aarch64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_aarch64.dmg) | macOS Disk Image (`.dmg`) |
+| **macOS (Intel x64)** | [`BorderControl_2.0.1_x64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_x64.dmg) | macOS Disk Image (`.dmg`) |
+| **Linux (Ubuntu / Debian x64)** | [`BorderControl_2.0.1_amd64.deb`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_amd64.deb) | Debian Package (`.deb`) |
+| **Linux (Universal x64)** | [`BorderControl_2.0.1_amd64.AppImage`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_amd64.AppImage) | Portable AppImage |
 
 ---
 
@@ -52,13 +52,13 @@ Every device in **Network Topology** and **LAN Scanner** surfaces smart context-
 ## Installation Steps
 
 ### Windows 10 / 11
-1. Download [`BorderControl_2.0.0_x64-setup.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.0/BorderControl_2.0.0_x64-setup.exe) (if upgrading from v1.x, quit the running app from the system tray first).
+1. Download [`BorderControl_2.0.1_x64-setup.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_x64-setup.exe) (if upgrading from v1.x, quit the running app from the system tray first).
 2. Double-click the installer. If Windows Defender SmartScreen displays *"Windows protected your PC"*, click **More info → Run anyway**.
 3. Follow the installer wizard. Choose **Install for all users** to automatically configure Windows Firewall rules (or click **Allow Firewall Ports** inside the app later).
 4. *(Optional)* Install [PuTTY](https://www.putty.org/) for 1-click SSH & Telnet switching from Network Topology / LAN Scanner (or configure a custom `putty.exe` path in **Settings**).
 
 ### macOS (Apple Silicon & Intel)
-1. Download [`BorderControl_2.0.0_aarch64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.0/BorderControl_2.0.0_aarch64.dmg) (Apple Silicon) or [`BorderControl_2.0.0_x64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.0/BorderControl_2.0.0_x64.dmg) (Intel).
+1. Download [`BorderControl_2.0.1_aarch64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_aarch64.dmg) (Apple Silicon) or [`BorderControl_2.0.1_x64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_x64.dmg) (Intel).
 2. Drag **BorderControl.app** into **Applications**, then clear quarantine in Terminal:
    ```bash
    xattr -cr /Applications/BorderControl.app
@@ -67,11 +67,11 @@ Every device in **Network Topology** and **LAN Scanner** surfaces smart context-
 
 ### Linux (Ubuntu / Debian / Wayland / X11)
 ```bash
-wget https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.0/BorderControl_2.0.0_amd64.deb
-sudo apt update && sudo apt install ./BorderControl_2.0.0_amd64.deb
+wget https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_amd64.deb
+sudo apt update && sudo apt install ./BorderControl_2.0.1_amd64.deb
 bordercontrol
 ```
-Or use the universal AppImage (`chmod +x BorderControl_2.0.0_amd64.AppImage && ./BorderControl_2.0.0_amd64.AppImage`).
+Or use the universal AppImage (`chmod +x BorderControl_2.0.1_amd64.AppImage && ./BorderControl_2.0.1_amd64.AppImage`).
 
 ---
 
