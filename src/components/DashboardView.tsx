@@ -110,7 +110,7 @@ export function DashboardView({
       { label: "Switches & APs", count: switchesAndAps, tone: "cyan" as const },
       { label: "VM Hosts & VMs", count: vmHostsAndVms, tone: "green" as const },
       { label: "PCs & Servers", count: pcsAndServers, tone: "green" as const },
-      { label: "Printers, NAS & IoT", count: printersAndNas, tone: "amber" as const },
+      { label: "Printers, Projectors & NAS", count: printersAndNas, tone: "amber" as const },
     ];
   }, [topology.devices]);
 

@@ -19,6 +19,7 @@ import {
   Server,
   Terminal,
   Trash2,
+  Tv,
   Wifi,
   ZoomIn,
   ZoomOut,
@@ -80,6 +81,8 @@ export function CategoryIcon({
       return <Monitor size={size} />;
     case "printer":
       return <Printer size={size} />;
+    case "projector":
+      return <Tv size={size} />;
     case "nas":
       return <HardDrive size={size} />;
     case "peripheral":

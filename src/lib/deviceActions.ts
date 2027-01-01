@@ -29,6 +29,7 @@ export const CATEGORY_LABELS: Record<DeviceCategory, string> = {
   server: "Server",
   pc: "PC / Workstation",
   printer: "Printer",
+  projector: "Projector / Display",
   nas: "NAS / Storage",
   peripheral: "Peripheral / IoT",
   unknown: "Network Device",
@@ -43,6 +44,7 @@ export const CATEGORY_OPTIONS: Array<{ value: DeviceCategory; label: string }> =
   { value: "server", label: "Server" },
   { value: "pc", label: "PC / Workstation" },
   { value: "printer", label: "Printer" },
+  { value: "projector", label: "Projector / AV Display" },
   { value: "nas", label: "NAS / Storage" },
   { value: "peripheral", label: "Network Peripheral / IoT" },
   { value: "unknown", label: "Other / Unknown" },
@@ -123,6 +125,7 @@ export function getDeviceActions(
         primary:
           actions.every((a) => !a.primary) &&
           (device.category === "printer" ||
+            device.category === "projector" ||
             device.category === "vm_host" ||
             device.category === "router" ||
             device.category === "nas" ||
@@ -134,6 +137,15 @@ export function getDeviceActions(
     actions.push({
       id: "web-80-default",
       label: "Printer Web",
+      action: "http",
+      port: 80,
+      primary: true,
+      tone: "emerald",
+    });
+  } else if (device.category === "projector") {
+    actions.push({
+      id: "web-80-projector",
+      label: "Projector Web",
       action: "http",
       port: 80,
       primary: true,

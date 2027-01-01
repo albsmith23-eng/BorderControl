@@ -127,6 +127,7 @@ export type DeviceCategory =
   | "server"
   | "pc"
   | "printer"
+  | "projector"
   | "nas"
   | "peripheral"
   | "unknown";

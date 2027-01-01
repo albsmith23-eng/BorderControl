@@ -29,18 +29,25 @@ pub const SCAN_PORTS: &[(u16, &str, &str)] = &[
     (515, "tcp", "LPD Print"),
     (631, "tcp", "IPP Print"),
     (3389, "tcp", "RDP"),
+    (3629, "tcp", "Epson Projector"),
     (4242, "udp/tcp", "LanMouse KVM"),
     (4243, "tcp", "BorderControl"),
+    (4352, "tcp", "PJLink Projector"),
     (5900, "tcp", "VNC"),
+    (7000, "tcp", "AirPlay / Display"),
     (8006, "tcp", "Proxmox VE"),
+    (8008, "tcp", "Cast / Display"),
     (8080, "tcp", "HTTP-Alt"),
     (8443, "tcp", "HTTPS-Admin"),
     (9090, "tcp", "Web Admin"),
     (9100, "tcp", "JetDirect Print"),
+    (41794, "tcp", "Crestron AV"),
 ];
 
 /// Fast discovery ports probed first to detect whether an IP is alive before full port scan.
-const DISCOVERY_FAST_PORTS: &[u16] = &[80, 443, 22, 3389, 445, 8006, 9100, 23, 8443, 8080, 5900, 631];
+const DISCOVERY_FAST_PORTS: &[u16] = &[
+    80, 443, 22, 3389, 445, 8006, 9100, 23, 8443, 8080, 5900, 631, 4352, 3629, 8008, 7000, 41794,
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -53,6 +60,7 @@ pub enum DeviceCategory {
     Server,
     Pc,
     Printer,
+    Projector,
     Nas,
     Peripheral,
     Unknown,
@@ -200,8 +208,9 @@ impl NetworkInventory {
                 DeviceCategory::Vm => 6,
                 DeviceCategory::Pc => 7,
                 DeviceCategory::Printer => 8,
-                DeviceCategory::Peripheral => 9,
-                DeviceCategory::Unknown => 10,
+                DeviceCategory::Projector => 9,
+                DeviceCategory::Peripheral => 10,
+                DeviceCategory::Unknown => 11,
             };
             rank(a.category)
                 .cmp(&rank(b.category))
@@ -389,6 +398,7 @@ impl NetworkInventory {
                                     | DeviceCategory::Vm
                                     | DeviceCategory::Server
                                     | DeviceCategory::Printer
+                                    | DeviceCategory::Projector
                                     | DeviceCategory::Nas
                             )
                         {
@@ -1215,6 +1225,24 @@ pub fn classify_device(
         return DeviceCategory::Router;
     }
 
+    // Network Projector / AV Display detection (PJLink 4352, Epson ESC/VP.net 3629, Crestron 41794, Cast 8008, AirPlay 7000)
+    if has_port(4352)
+        || has_port(3629)
+        || has_port(41794)
+        || host_l.contains("projector")
+        || host_l.contains("pjlink")
+        || host_l.contains("epson-proj")
+        || vendor_l.contains("benq")
+        || vendor_l.contains("optoma")
+        || vendor_l.contains("viewsonic")
+        || vendor_l.contains("christie")
+        || vendor_l.contains("barco")
+        || vendor_l.contains("crestron")
+        || ((has_port(8008) || has_port(7000)) && !has_port(3389) && !has_port(22) && !has_port(445))
+    {
+        return DeviceCategory::Projector;
+    }
+
     // Printer detection (JetDirect 9100, IPP 631, LPD 515, or printer vendor)
     if has_port(9100)
         || has_port(515)
@@ -1449,12 +1477,18 @@ pub fn lookup_oui_vendor(mac: &str) -> Option<&'static str> {
         // NAS
         "00:11:32" | "90:09:d0" => Some("Synology"),
         "00:08:9b" | "24:5e:be" => Some("QNAP"),
-        // Printers
+        // Printers & Projectors / AV Displays
         "00:1b:a9" | "30:05:5c" | "3c:2a:f4" | "54:13:79" | "b4:22:00" => Some("Brother Printer"),
         "00:1e:8f" | "18:0c:ac" | "88:87:17" | "f4:81:39" => Some("Canon Printer"),
-        "00:26:ab" | "44:d2:44" | "a4:ee:57" | "f8:d0:27" => Some("Epson Printer"),
+        "00:26:ab" | "44:d2:44" | "a4:ee:57" | "f8:d0:27" => Some("Epson"),
         "00:00:aa" | "9c:93:4e" => Some("Xerox Printer"),
         "3c:d9:2b" | "64:51:06" | "9c:b6:54" | "d4:c9:ef" => Some("HP Inc."),
+        "00:04:13" | "00:12:fd" | "34:6f:92" => Some("BenQ Projector"),
+        "00:e0:91" => Some("Optoma / AV"),
+        "00:10:7a" | "00:1c:97" => Some("ViewSonic"),
+        "00:10:7f" | "00:12:d1" => Some("Crestron AV"),
+        "00:80:45" | "04:20:9a" | "70:5a:0f" => Some("Panasonic AV"),
+        "00:1a:80" | "00:24:be" | "30:f9:ed" => Some("Sony AV"),
         // PCs & Servers
         "00:14:22" | "18:03:73" | "b0:83:fe" | "d4:be:d9" | "f8:bc:12" => Some("Dell"),
         "00:25:90" | "0c:c4:7a" | "3c:ec:ef" | "ac:1f:6b" => Some("Supermicro"),
@@ -1537,6 +1571,18 @@ mod tests {
             Some("192.168.1.1"),
         );
         assert_eq!(pc, DeviceCategory::Pc);
+
+        let proj = classify_device(
+            "192.168.1.60",
+            "Conference-Room-Proj",
+            Some("Epson"),
+            &[
+                OpenPort { port: 80, protocol: "tcp".into(), service: "HTTP".into() },
+                OpenPort { port: 4352, protocol: "tcp".into(), service: "PJLink Projector".into() },
+            ],
+            Some("192.168.1.1"),
+        );
+        assert_eq!(proj, DeviceCategory::Projector);
     }
 
     #[test]

@@ -98,7 +98,7 @@ export function LanScannerView({
       if (filter === "pcs" && !["pc", "server"].includes(d.category)) {
         return false;
       }
-      if (filter === "printers" && d.category !== "printer") {
+      if (filter === "printers" && !["printer", "projector"].includes(d.category)) {
         return false;
       }
       if (
@@ -141,7 +141,7 @@ export function LanScannerView({
       if (["router", "switch", "access_point"].includes(d.category)) c.infra++;
       else if (["vm_host", "vm"].includes(d.category)) c.vms++;
       else if (["pc", "server"].includes(d.category)) c.pcs++;
-      else if (d.category === "printer") c.printers++;
+      else if (d.category === "printer" || d.category === "projector") c.printers++;
       else c.other++;
       if (d.is_wan || (d.subnet && !topology.local_subnets.includes(d.subnet))) {
         c.wan++;
@@ -567,7 +567,7 @@ export function LanScannerView({
             ["infra", `Routers, Switches & APs (${counts.infra})`],
             ["vms", `VM Hosts & VMs (${counts.vms})`],
             ["pcs", `PCs & Servers (${counts.pcs})`],
-            ["printers", `Printers (${counts.printers})`],
+            ["printers", `Printers & Projectors (${counts.printers})`],
             ["wan", `Remote / WAN (${counts.wan})`],
             ["other", `NAS & Peripherals (${counts.other})`],
           ] as Array<[FilterGroup, string]>
