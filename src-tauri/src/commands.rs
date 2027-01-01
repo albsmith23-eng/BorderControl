@@ -1,13 +1,20 @@
 use crate::clipboard_sync::{ClipboardEntry, ClipboardSyncService};
 use crate::daemon_bridge::{AppSnapshot, DaemonBridge, detect_local_hostname, effective_hostname, parse_position};
 use crate::discovery::{DiscoveredPeer, DiscoveryService};
+use crate::launcher;
 use crate::log_buffer::{self, LogEntry};
+use crate::network_scanner::{
+    DeviceCategory, NetworkDevice, NetworkInventory, NetworkTopologyState, make_device_id,
+    scan_host_ports,
+};
 use crate::settings::AppSettings;
+use crate::unifi::{self, UnifiConnectConfig};
 use lan_mouse_ipc::{ClientHandle, FrontendRequest};
 use parking_lot::RwLock;
 use serde::Deserialize;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
+use std::time::Duration;
 use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt;
 
@@ -16,6 +23,7 @@ pub struct AppState {
     pub discovery: Arc<DiscoveryService>,
     pub clipboard: Arc<ClipboardSyncService>,
     pub settings: Arc<RwLock<AppSettings>>,
+    pub inventory: Arc<NetworkInventory>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -473,4 +481,185 @@ pub fn get_logs() -> Vec<LogEntry> {
 #[tauri::command]
 pub fn clear_logs() {
     log_buffer::clear_entries();
+}
+
+// ---------------------------------------------------------------------------
+// BorderControl v2.0 — UniFi OS Topology, Advanced LAN Scanner & Launchers
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Deserialize)]
+pub struct SaveNetworkDevicePayload {
+    pub id: Option<String>,
+    pub ip: String,
+    pub mac: Option<String>,
+    pub hostname: String,
+    pub vendor: Option<String>,
+    pub category: DeviceCategory,
+    pub parent_id: Option<String>,
+    pub uplink_port: Option<String>,
+    pub model: Option<String>,
+    pub notes: Option<String>,
+    pub scan_ports_now: Option<bool>,
+}
+
+#[tauri::command]
+pub fn get_network_topology(state: State<'_, AppState>) -> NetworkTopologyState {
+    state.inventory.state()
+}
+
+#[tauri::command]
+pub fn start_lan_scan(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    cidr: String,
+) -> Result<(), String> {
+    Arc::clone(&state.inventory).start_lan_scan(app, cidr)
+}
+
+#[tauri::command]
+pub fn cancel_lan_scan(app: AppHandle, state: State<'_, AppState>) {
+    state.inventory.cancel_scan(&app);
+}
+
+#[tauri::command]
+pub async fn rescan_network_device(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<NetworkDevice, String> {
+    state.inventory.rescan_single_device(&app, &id).await
+}
+
+#[tauri::command]
+pub async fn save_network_device(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    payload: SaveNetworkDevicePayload,
+) -> Result<NetworkDevice, String> {
+    let ip_trimmed = payload.ip.trim().to_string();
+    if ip_trimmed.is_empty() {
+        return Err("IP address is required".to_string());
+    }
+    let parsed_ip: Ipv4Addr = ip_trimmed
+        .parse()
+        .map_err(|_| format!("Invalid IPv4 address '{ip_trimmed}'"))?;
+
+    let (open_ports, rtt) = if payload.scan_ports_now.unwrap_or(true) {
+        scan_host_ports(parsed_ip, Duration::from_millis(380)).await
+    } else {
+        (Vec::new(), None)
+    };
+
+    let mac = payload
+        .mac
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_lowercase());
+    let id = payload
+        .id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .unwrap_or_else(|| make_device_id(mac.as_deref(), &ip_trimmed));
+
+    let dev = NetworkDevice {
+        id,
+        ip: ip_trimmed,
+        mac,
+        hostname: payload.hostname.trim().to_string(),
+        vendor: payload
+            .vendor
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
+        category: payload.category,
+        status: if !open_ports.is_empty() || rtt.is_some() || !payload.scan_ports_now.unwrap_or(true)
+        {
+            "online".to_string()
+        } else {
+            "offline".to_string()
+        },
+        latency_ms: rtt,
+        open_ports,
+        parent_id: payload
+            .parent_id
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
+        uplink_port: payload
+            .uplink_port
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
+        source: "manual".to_string(),
+        model: payload
+            .model
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
+        notes: payload
+            .notes
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
+        is_unifi_managed: false,
+        is_local_host: false,
+        has_kvm: false,
+        last_seen_iso: chrono::Utc::now().to_rfc3339(),
+    };
+
+    Ok(state.inventory.upsert_device(&app, dev))
+}
+
+#[tauri::command]
+pub fn delete_network_device(app: AppHandle, state: State<'_, AppState>, id: String) {
+    state.inventory.remove_device(&app, &id);
+}
+
+#[tauri::command]
+pub fn clear_scanned_devices(app: AppHandle, state: State<'_, AppState>) {
+    state.inventory.clear_scanned_devices(&app);
+}
+
+#[tauri::command]
+pub async fn sync_unifi_os(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    config: UnifiConnectConfig,
+) -> Result<String, String> {
+    log::info!("syncing topology from UniFi OS Server at {}", config.url);
+    match unifi::sync_unifi_topology(&config).await {
+        Ok(res) => {
+            let summary = format!(
+                "Synced {} UniFi network device(s) & {} client(s) from {}",
+                res.device_count, res.client_count, res.controller_name
+            );
+            state.inventory.set_unifi_status(
+                true,
+                Some(res.controller_name),
+                Some(chrono::Utc::now().format("%H:%M:%S").to_string()),
+                None,
+            );
+            state.inventory.merge_unifi_devices(&app, res.devices);
+            log::info!("{summary}");
+            Ok(summary)
+        }
+        Err(err) => {
+            log::warn!("UniFi OS sync failed: {err}");
+            state
+                .inventory
+                .set_unifi_status(false, None, None, Some(err.clone()));
+            state.inventory.emit(&app);
+            Err(err)
+        }
+    }
+}
+
+#[tauri::command]
+pub fn launch_device_action(
+    state: State<'_, AppState>,
+    action: String,
+    ip: String,
+    port: Option<u16>,
+    username: Option<String>,
+) -> Result<String, String> {
+    let settings = state.settings.read().clone();
+    launcher::launch_action(&action, &ip, port, username.as_deref(), &settings)
 }

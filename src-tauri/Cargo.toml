@@ -1,7 +1,7 @@
 [package]
 name = "bordercontrol"
-version = "1.0.1"
-description = "BorderControl — Modern Cross-Platform Software KVM based on LanMouse"
+version = "2.0.0"
+description = "BorderControl v2 — Cross-Platform Software KVM, UniFi OS Network Topology & Advanced LAN Scanner"
 authors = ["albsmith23-eng", "Ferdinand Schober (upstream LanMouse)"]
 license = "GPL-3.0-or-later"
 repository = "https://github.com/albsmith23-eng/BorderControl"
@@ -33,3 +33,4 @@ hostname = "0.4"
 local-ip-address = "0.6"
 arboard = "3"
 parking_lot = "0.12"
+reqwest = { version = "0.12", default-features = false, features = ["json", "cookies", "rustls-tls"] }

@@ -9,9 +9,12 @@ import type {
   EdgePosition,
   LogEntry,
   NavTab,
+  NetworkTopologyState,
 } from "./types/bordercontrol";
 import { Sidebar } from "./components/Sidebar";
 import { TopologyMap } from "./components/TopologyMap";
+import { NetworkTopologyView } from "./components/NetworkTopologyView";
+import { LanScannerView } from "./components/LanScannerView";
 import { DiscoveryPanel } from "./components/DiscoveryPanel";
 import { SecurityView } from "./components/SecurityView";
 import { ClipboardView } from "./components/ClipboardView";
@@ -21,12 +24,20 @@ import { SettingsView } from "./components/SettingsView";
 
 const TAB_TITLES: Record<NavTab, { title: string; subtitle: string }> = {
   topology: {
-    title: "Screen Layout Map",
+    title: "KVM Screen Layout",
     subtitle: "Drag devices onto borders to configure seamless edge crossing",
   },
+  network: {
+    title: "Network Topology",
+    subtitle: "UniFi OS-style live infrastructure graph with 1-click RDP, Web & PuTTY launchers",
+  },
+  scanner: {
+    title: "Advanced LAN Scanner",
+    subtitle: "Discover switches, routers, VM hosts, VMs, PCs & printers and probe open ports",
+  },
   discovery: {
-    title: "LAN Radar & Pairing",
-    subtitle: "Auto-discover BorderControl nodes and approve incoming requests",
+    title: "KVM Radar & Pairing",
+    subtitle: "Auto-discover BorderControl KVM peers and approve incoming requests",
   },
   security: {
     title: "Security & Trusted Keys",
@@ -46,7 +57,7 @@ const TAB_TITLES: Record<NavTab, { title: string; subtitle: string }> = {
   },
   settings: {
     title: "Preferences & System",
-    subtitle: "Startup behavior, system tray integration, and network ports",
+    subtitle: "Startup behavior, system tray integration, PuTTY path & network ports",
   },
 };
 
@@ -56,6 +67,7 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [autostart, setAutostart] = useState<boolean>(false);
   const [peers, setPeers] = useState<DiscoveredPeer[]>([]);
+  const [topology, setTopology] = useState<NetworkTopologyState | null>(null);
   const [clipboardHistory, setClipboardHistory] = useState<ClipboardEntry[]>(
     []
   );
@@ -68,7 +80,7 @@ export function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2800);
+    const t = setTimeout(() => setToast(null), 3200);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -78,14 +90,16 @@ export function App() {
 
     (async () => {
       try {
-        const [snap, cfg, auto, disc, cbHist, initLogs] = await Promise.all([
-          api.getSnapshot(),
-          api.getSettings(),
-          api.getAutostart().catch(() => false),
-          api.getDiscoveredPeers(),
-          api.getClipboardHistory(),
-          api.getLogs(),
-        ]);
+        const [snap, cfg, auto, disc, cbHist, initLogs, netTopo] =
+          await Promise.all([
+            api.getSnapshot(),
+            api.getSettings(),
+            api.getAutostart().catch(() => false),
+            api.getDiscoveredPeers(),
+            api.getClipboardHistory(),
+            api.getLogs(),
+            api.getNetworkTopology(),
+          ]);
         if (!mounted) return;
         setSnapshot(snap);
         setSettings(cfg);
@@ -93,6 +107,7 @@ export function App() {
         setPeers(disc);
         setClipboardHistory(cbHist);
         setLogs(initLogs);
+        setTopology(netTopo);
       } catch (err) {
         console.error("Failed to initialize BorderControl state:", err);
       }
@@ -114,7 +129,10 @@ export function App() {
           });
         }
       });
-      unlisteners.push(u1, u2, u3, u4);
+      const u5 = await api.onTopology((next) => {
+        if (mounted) setTopology(next);
+      });
+      unlisteners.push(u1, u2, u3, u4, u5);
     })();
 
     return () => {
@@ -132,7 +150,7 @@ export function App() {
     }
   };
 
-  if (!snapshot || !settings) {
+  if (!snapshot || !settings || !topology) {
     return (
       <div
         style={{
@@ -143,12 +161,17 @@ export function App() {
           fontFamily: "var(--font-mono)",
         }}
       >
-        Initializing BorderControl Engine…
+        Initializing BorderControl v2.0…
       </div>
     );
   }
 
   const meta = TAB_TITLES[activeTab];
+  const defaultCidr =
+    settings.default_scan_cidr ||
+    (snapshot.local_ips[0]
+      ? `${snapshot.local_ips[0].split(".").slice(0, 3).join(".")}.0/24`
+      : "192.168.1.0/24");
 
   return (
     <div className="app-shell">
@@ -157,6 +180,7 @@ export function App() {
         onSelectTab={setActiveTab}
         snapshot={snapshot}
         peers={peers}
+        networkDeviceCount={topology.devices.length}
         onToggleLock={() =>
           runAction(
             () => api.setCaptureLocked(!snapshot.capture_locked),
@@ -182,7 +206,10 @@ export function App() {
                   navigator.clipboard?.writeText(ip).catch(() => {});
                   showToast(`Copied local IP ${ip}`);
                 } else {
-                  runAction(() => api.refreshLocalIps(), "Refreshed network interfaces");
+                  runAction(
+                    () => api.refreshLocalIps(),
+                    "Refreshed network interfaces"
+                  );
                 }
               }}
             >
@@ -293,6 +320,102 @@ export function App() {
                   () => api.enableEmulation(),
                   "Requested emulation enable"
                 )
+              }
+            />
+          )}
+
+          {activeTab === "network" && (
+            <NetworkTopologyView
+              topology={topology}
+              settings={settings}
+              onSyncUnifi={async (cfg) => {
+                await runAction(async () => {
+                  const summary = await api.syncUnifiOs(cfg);
+                  showToast(summary);
+                });
+              }}
+              onStartScan={(cidr) =>
+                runAction(
+                  () => api.startLanScan(cidr),
+                  `Started LAN scan on ${cidr}`
+                )
+              }
+              onRescanDevice={async (id) => {
+                await runAction(
+                  () => api.rescanNetworkDevice(id),
+                  "Open ports rescanned"
+                );
+              }}
+              onSaveDevice={async (payload) => {
+                await runAction(
+                  () => api.saveNetworkDevice(payload),
+                  `Saved ${payload.hostname || payload.ip}`
+                );
+              }}
+              onDeleteDevice={(id) =>
+                runAction(
+                  () => api.deleteNetworkDevice(id),
+                  "Removed device from topology"
+                )
+              }
+              onLaunchAction={(params) =>
+                runAction(async () => {
+                  const msg = await api.launchDeviceAction(params);
+                  showToast(msg);
+                })
+              }
+              onUpdateSettings={(next) =>
+                runAction(async () => {
+                  const saved = await api.updateSettings(next);
+                  setSettings(saved);
+                })
+              }
+              onOpenScanner={() => setActiveTab("scanner")}
+            />
+          )}
+
+          {activeTab === "scanner" && (
+            <LanScannerView
+              topology={topology}
+              defaultCidr={defaultCidr}
+              onStartScan={(cidr) =>
+                runAction(
+                  () => api.startLanScan(cidr),
+                  `Started LAN scan on ${cidr}`
+                )
+              }
+              onCancelScan={() =>
+                runAction(() => api.cancelLanScan(), "LAN scan stopped")
+              }
+              onRescanDevice={async (id) => {
+                await runAction(
+                  () => api.rescanNetworkDevice(id),
+                  "Open ports rescanned"
+                );
+              }}
+              onSaveDevice={async (payload) => {
+                await runAction(
+                  () => api.saveNetworkDevice(payload),
+                  `Saved ${payload.hostname || payload.ip}`
+                );
+              }}
+              onDeleteDevice={(id) =>
+                runAction(
+                  () => api.deleteNetworkDevice(id),
+                  "Removed device from inventory"
+                )
+              }
+              onClearScanned={() =>
+                runAction(
+                  () => api.clearScannedDevices(),
+                  "Cleared auto-scanned hosts"
+                )
+              }
+              onLaunchAction={(params) =>
+                runAction(async () => {
+                  const msg = await api.launchDeviceAction(params);
+                  showToast(msg);
+                })
               }
             />
           )}

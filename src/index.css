@@ -923,7 +923,204 @@ pre,
 
 /* Responsive fallback for narrower windows */
 @media (max-width: 1080px) {
-  .topology-layout {
+  .topology-layout,
+  .net-topo-layout {
     grid-template-columns: 1fr;
   }
+}
+
+/* v2.0 UniFi OS Network Topology */
+.net-topo-layout {
+  display: grid;
+  grid-template-columns: 1fr 318px;
+  gap: 16px;
+  align-items: start;
+}
+
+.net-topo-canvas {
+  background: radial-gradient(
+      circle at 50% 15%,
+      rgba(34, 211, 238, 0.06) 0%,
+      rgba(12, 16, 22, 0) 58%
+    ),
+    var(--bg-recessed);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  min-height: 460px;
+  max-height: calc(100vh - 200px);
+  overflow: auto;
+  position: relative;
+}
+
+.topo-node {
+  position: absolute;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  padding: 9px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: border-color var(--transition-fast), background var(--transition-fast),
+    box-shadow var(--transition-fast);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+}
+
+.topo-node:hover {
+  background: #212c3c;
+  border-color: var(--border-strong);
+}
+
+.topo-node.selected {
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 0 1px var(--accent-cyan-border), 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.topo-node-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.topo-node-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--bg-recessed);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.topo-node-icon.cat-router,
+.topo-node-icon.cat-switch,
+.topo-node-icon.cat-access_point {
+  color: var(--accent-cyan);
+  background: var(--accent-cyan-dim);
+  border-color: rgba(34, 211, 238, 0.28);
+}
+
+.topo-node-icon.cat-vm_host,
+.topo-node-icon.cat-vm,
+.topo-node-icon.cat-server {
+  color: var(--accent-emerald);
+  background: var(--accent-emerald-dim);
+  border-color: rgba(52, 211, 153, 0.28);
+}
+
+.topo-node-icon.cat-printer,
+.topo-node-icon.cat-nas {
+  color: var(--accent-amber);
+  background: var(--accent-amber-dim);
+  border-color: rgba(245, 158, 11, 0.28);
+}
+
+.topo-node-title {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topo-node-ip {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topo-node-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.topo-cat-tag {
+  font-size: 10px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topo-quick-btn {
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--accent-cyan-border);
+  background: var(--accent-cyan-dim);
+  color: var(--accent-cyan);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.topo-quick-btn:hover {
+  background: var(--accent-cyan);
+  color: #071319;
+}
+
+/* v2.0 Advanced LAN Scanner Table & Progress */
+.progress-track {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--bg-recessed);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--accent-cyan);
+  transition: width 180ms ease-out;
+}
+
+.scanner-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.scanner-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.scanner-table thead th {
+  text-align: left;
+  padding: 11px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  background: rgba(9, 13, 18, 0.7);
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.scanner-table tbody td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.scanner-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.scanner-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.025);
 }

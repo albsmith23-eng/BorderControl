@@ -19,6 +19,14 @@ pub struct AppSettings {
     pub hotkey_release_cursor: String,
     pub hotkey_quick_switch: String,
     pub device_alias: Option<String>,
+    // v2.0 Network Topology, LAN Scanner & Launchers
+    pub putty_path: Option<String>,
+    pub default_scan_cidr: Option<String>,
+    pub unifi_url: Option<String>,
+    pub unifi_site: String,
+    pub unifi_username: Option<String>,
+    pub unifi_api_key: Option<String>,
+    pub unifi_ignore_tls: bool,
 }
 
 impl Default for AppSettings {
@@ -35,6 +43,13 @@ impl Default for AppSettings {
             hotkey_release_cursor: "CommandOrControl+Shift+R".to_string(),
             hotkey_quick_switch: "CommandOrControl+Shift+S".to_string(),
             device_alias: None,
+            putty_path: None,
+            default_scan_cidr: None,
+            unifi_url: None,
+            unifi_site: "default".to_string(),
+            unifi_username: None,
+            unifi_api_key: None,
+            unifi_ignore_tls: true,
         }
     }
 }

@@ -4,7 +4,9 @@ import {
   Keyboard,
   LayoutGrid,
   Lock,
+  Network,
   Radar,
+  ScanSearch,
   Settings,
   ShieldCheck,
   Unlock,
@@ -16,6 +18,7 @@ interface SidebarProps {
   onSelectTab: (tab: NavTab) => void;
   snapshot: AppSnapshot;
   peers: DiscoveredPeer[];
+  networkDeviceCount: number;
   onToggleLock: () => void;
 }
 
@@ -24,6 +27,7 @@ export function Sidebar({
   onSelectTab,
   snapshot,
   peers,
+  networkDeviceCount,
   onToggleLock,
 }: SidebarProps) {
   const activeCount = snapshot.clients.filter((c) => c.active).length;
@@ -38,14 +42,26 @@ export function Sidebar({
   }> = [
     {
       id: "topology",
-      label: "Layout Map",
+      label: "KVM Layout",
       icon: <LayoutGrid size={16} />,
       badge: activeCount > 0 ? `${activeCount} on` : undefined,
       badgeTone: "live",
     },
     {
+      id: "network",
+      label: "Network Topology",
+      icon: <Network size={16} />,
+      badge: networkDeviceCount > 0 ? networkDeviceCount : undefined,
+      badgeTone: "live",
+    },
+    {
+      id: "scanner",
+      label: "LAN Scanner",
+      icon: <ScanSearch size={16} />,
+    },
+    {
       id: "discovery",
-      label: "LAN Radar",
+      label: "KVM Radar",
       icon: <Radar size={16} />,
       badge: pendingCount > 0 ? `${pendingCount} req` : peers.length || undefined,
       badgeTone: pendingCount > 0 ? "alert" : "live",

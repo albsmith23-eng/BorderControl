@@ -2,8 +2,11 @@ mod clipboard_sync;
 mod commands;
 mod daemon_bridge;
 mod discovery;
+mod launcher;
 mod log_buffer;
+mod network_scanner;
 mod settings;
+mod unifi;
 
 use crate::clipboard_sync::ClipboardSyncService;
 use crate::commands::AppState;
@@ -11,6 +14,7 @@ use crate::daemon_bridge::{
     DaemonBridge, current_os_label, detect_local_hostname, detect_local_ips, effective_hostname,
 };
 use crate::discovery::{DiscoveryService, LocalNodeInfo};
+use crate::network_scanner::NetworkInventory;
 use crate::settings::AppSettings;
 use lan_mouse_ipc::{DEFAULT_PORT, FrontendRequest};
 use parking_lot::RwLock;
@@ -194,6 +198,7 @@ pub fn run() {
         local_host.clone(),
     );
     let settings_arc = Arc::new(RwLock::new(settings.clone()));
+    let inventory = NetworkInventory::new();
     let daemon = DaemonBridge::new(
         local_host,
         local_ips,
@@ -217,6 +222,7 @@ pub fn run() {
             discovery: Arc::clone(&discovery),
             clipboard: Arc::clone(&clipboard),
             settings: Arc::clone(&settings_arc),
+            inventory: Arc::clone(&inventory),
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_snapshot,
@@ -250,6 +256,15 @@ pub fn run() {
             commands::copy_history_item,
             commands::get_logs,
             commands::clear_logs,
+            commands::get_network_topology,
+            commands::start_lan_scan,
+            commands::cancel_lan_scan,
+            commands::rescan_network_device,
+            commands::save_network_device,
+            commands::delete_network_device,
+            commands::clear_scanned_devices,
+            commands::sync_unifi_os,
+            commands::launch_device_action,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

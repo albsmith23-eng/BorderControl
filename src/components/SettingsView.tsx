@@ -31,6 +31,10 @@ export function SettingsView({
   const [clipboardPort, setClipboardPort] = useState(
     String(settings.clipboard_port)
   );
+  const [puttyPath, setPuttyPath] = useState(settings.putty_path ?? "");
+  const [defaultCidr, setDefaultCidr] = useState(
+    settings.default_scan_cidr ?? ""
+  );
 
   const handleSaveNetwork = (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,6 +47,8 @@ export function SettingsView({
       device_alias: alias.trim() || null,
       discovery_port: Number(discoveryPort) || 4243,
       clipboard_port: Number(clipboardPort) || 4244,
+      putty_path: puttyPath.trim() || null,
+      default_scan_cidr: defaultCidr.trim() || null,
     });
   };
 
@@ -218,6 +224,30 @@ export function SettingsView({
               max={65535}
               value={clipboardPort}
               onChange={(e) => setClipboardPort(e.target.value)}
+            />
+          </div>
+          <div className="field-group">
+            <label className="field-label" htmlFor="set-putty">
+              PuTTY Path (SSH / Telnet)
+            </label>
+            <input
+              id="set-putty"
+              className="input mono"
+              placeholder="C:\Program Files\PuTTY\putty.exe"
+              value={puttyPath}
+              onChange={(e) => setPuttyPath(e.target.value)}
+            />
+          </div>
+          <div className="field-group">
+            <label className="field-label" htmlFor="set-cidr">
+              Default LAN Scan Range
+            </label>
+            <input
+              id="set-cidr"
+              className="input mono"
+              placeholder="192.168.1.0/24"
+              value={defaultCidr}
+              onChange={(e) => setDefaultCidr(e.target.value)}
             />
           </div>
         </div>

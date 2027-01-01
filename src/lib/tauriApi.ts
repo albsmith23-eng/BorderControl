@@ -7,6 +7,10 @@ import type {
   DiscoveredPeer,
   EdgePosition,
   LogEntry,
+  NetworkDevice,
+  NetworkTopologyState,
+  SaveNetworkDevicePayload,
+  UnifiConnectConfig,
 } from "../types/bordercontrol";
 
 export function isTauriRuntime(): boolean {
@@ -18,7 +22,7 @@ export function isTauriRuntime(): boolean {
 
 // Clean interactive preview state used only when running outside the Tauri desktop shell
 let mockSnapshot: AppSnapshot = {
-  version: "1.0.0",
+  version: "2.0.0",
   daemon_connected: true,
   daemon_error: null,
   local_hostname: "WORKSTATION-WIN11",
@@ -140,7 +144,246 @@ let mockSettings: AppSettings = {
   hotkey_release_cursor: "CommandOrControl+Shift+R",
   hotkey_quick_switch: "CommandOrControl+Shift+S",
   device_alias: null,
+  putty_path: "C:\\Program Files\\PuTTY\\putty.exe",
+  default_scan_cidr: "192.168.1.0/24",
+  unifi_url: "https://192.168.1.1",
+  unifi_site: "default",
+  unifi_username: "admin",
+  unifi_api_key: null,
+  unifi_ignore_tls: true,
 };
+
+let mockTopology: NetworkTopologyState = {
+  gateway_ip: "192.168.1.1",
+  unifi_connected: true,
+  unifi_controller_name: "UDM-Pro Gateway",
+  unifi_last_sync: "16:20:04",
+  unifi_error: null,
+  scan: {
+    running: false,
+    cidr: "192.168.1.0/24",
+    scanned: 254,
+    total: 254,
+    found: 9,
+    phase: "complete",
+  },
+  devices: [
+    {
+      id: "mac:74:ac:b9:01:00:01",
+      ip: "192.168.1.1",
+      mac: "74:ac:b9:01:00:01",
+      hostname: "UDM-Pro Gateway",
+      vendor: "Ubiquiti (UniFi)",
+      category: "router",
+      status: "online",
+      latency_ms: 0.35,
+      open_ports: [
+        { port: 22, protocol: "tcp", service: "SSH" },
+        { port: 443, protocol: "tcp", service: "UniFi OS Web" },
+      ],
+      parent_id: null,
+      uplink_port: "WAN · 1GbE",
+      source: "unifi",
+      model: "UDM-Pro",
+      notes: "UniFi OS 4.1",
+      is_unifi_managed: true,
+      is_local_host: false,
+      has_kvm: false,
+      last_seen_iso: new Date().toISOString(),
+    },
+    {
+      id: "mac:74:ac:b9:02:00:02",
+      ip: "192.168.1.2",
+      mac: "74:ac:b9:02:00:02",
+      hostname: "USW-24-PoE Core",
+      vendor: "Ubiquiti (UniFi)",
+      category: "switch",
+      status: "online",
+      latency_ms: 0.42,
+      open_ports: [
+        { port: 22, protocol: "tcp", service: "SSH" },
+        { port: 23, protocol: "tcp", service: "Telnet" },
+      ],
+      parent_id: "mac:74:ac:b9:01:00:01",
+      uplink_port: "SFP+ Port 11 · 10GbE",
+      source: "unifi",
+      model: "USW-24-PoE",
+      notes: "Core distribution switch",
+      is_unifi_managed: true,
+      is_local_host: false,
+      has_kvm: false,
+      last_seen_iso: new Date().toISOString(),
+    },
+    {
+      id: "mac:74:ac:b9:03:00:03",
+      ip: "192.168.1.3",
+      mac: "74:ac:b9:03:00:03",
+      hostname: "U6-Pro Office AP",
+      vendor: "Ubiquiti (UniFi)",
+      category: "access_point",
+      status: "online",
+      latency_ms: 0.55,
+      open_ports: [{ port: 22, protocol: "tcp", service: "SSH" }],
+      parent_id: "mac:74:ac:b9:02:00:02",
+      uplink_port: "Port 8 · PoE+",
+      source: "unifi",
+      model: "U6-Pro",
+      notes: null,
+      is_unifi_managed: true,
+      is_local_host: false,
+      has_kvm: false,
+      last_seen_iso: new Date().toISOString(),
+    },
+    {
+      id: "mac:bc:24:11:aa:10:01",
+      ip: "192.168.1.10",
+      mac: "bc:24:11:aa:10:01",
+      hostname: "pve-host-01",
+      vendor: "Proxmox VE",
+      category: "vm_host",
+      status: "online",
+      latency_ms: 0.48,
+      open_ports: [
+        { port: 22, protocol: "tcp", service: "SSH" },
+        { port: 8006, protocol: "tcp", service: "Proxmox VE" },
+      ],
+      parent_id: "mac:74:ac:b9:02:00:02",
+      uplink_port: "Switch Port 1 · 1GbE",
+      source: "scan",
+      model: "Supermicro Rack",
+      notes: "Hypervisor cluster node 1",
+      is_unifi_managed: false,
+      is_local_host: false,
+      has_kvm: false,
+      last_seen_iso: new Date().toISOString(),
+    },
+    {
+      id: "mac:52:54:00:11:22:01",
+      ip: "192.168.1.101",
+      mac: "52:54:00:11:22:01",
+      hostname: "WIN-SQL-VM01",
+      vendor: "QEMU / KVM (Proxmox)",
+      category: "vm",
+      status: "online",
+      latency_ms: 0.61,
+      open_ports: [
+        { port: 445, protocol: "tcp", service: "SMB" },
+        { port: 3389, protocol: "tcp", service: "RDP" },
+      ],
+      parent_id: "mac:bc:24:11:aa:10:01",
+      uplink_port: "vmbr0 · VirtIO",
+      source: "scan",
+      model: "Windows Server 2022 VM",
+      notes: null,
+      is_unifi_managed: false,
+      is_local_host: false,
+      has_kvm: false,
+      last_seen_iso: new Date().toISOString(),
+    },
+    {
+      id: "mac:52:54:00:11:22:02",
+      ip: "192.168.1.102",
+      mac: "52:54:00:11:22:02",
+      hostname: "ubuntu-docker-vm",
+      vendor: "QEMU / KVM (Proxmox)",
+      category: "vm",
+      status: "online",
+      latency_ms: 0.59,
+      open_ports: [
+        { port: 22, protocol: "tcp", service: "SSH" },
+        { port: 443, protocol: "tcp", service: "HTTPS" },
+        { port: 9090, protocol: "tcp", service: "Web Admin" },
+      ],
+      parent_id: "mac:bc:24:11:aa:10:01",
+      uplink_port: "vmbr0 · VirtIO",
+      source: "scan",
+      model: "Ubuntu 24.04 VM",
+      notes: null,
+      is_unifi_managed: false,
+      is_local_host: false,
+      has_kvm: false,
+      last_seen_iso: new Date().toISOString(),
+    },
+    {
+      id: "ip:192.168.1.42",
+      ip: "192.168.1.42",
+      mac: "a4:bf:01:33:44:55",
+      hostname: "WORKSTATION-WIN11",
+      vendor: "Intel",
+      category: "pc",
+      status: "online",
+      latency_ms: 0.1,
+      open_ports: [
+        { port: 445, protocol: "tcp", service: "SMB" },
+        { port: 3389, protocol: "tcp", service: "RDP" },
+        { port: 4242, protocol: "udp/tcp", service: "LanMouse KVM" },
+      ],
+      parent_id: "mac:74:ac:b9:02:00:02",
+      uplink_port: "Switch Port 4 · 1GbE",
+      source: "kvm",
+      model: "Windows 11 Pro",
+      notes: "This machine",
+      is_unifi_managed: false,
+      is_local_host: true,
+      has_kvm: true,
+      last_seen_iso: new Date().toISOString(),
+    },
+    {
+      id: "mac:00:1b:a9:77:88:99",
+      ip: "192.168.1.45",
+      mac: "00:1b:a9:77:88:99",
+      hostname: "Brother-HL-L8360",
+      vendor: "Brother Printer",
+      category: "printer",
+      status: "online",
+      latency_ms: 1.4,
+      open_ports: [
+        { port: 80, protocol: "tcp", service: "HTTP" },
+        { port: 631, protocol: "tcp", service: "IPP Print" },
+        { port: 9100, protocol: "tcp", service: "JetDirect Print" },
+      ],
+      parent_id: "mac:74:ac:b9:02:00:02",
+      uplink_port: "Switch Port 12",
+      source: "scan",
+      model: "Color Laser Printer",
+      notes: "Main office printer",
+      is_unifi_managed: false,
+      is_local_host: false,
+      has_kvm: false,
+      last_seen_iso: new Date().toISOString(),
+    },
+    {
+      id: "mac:00:11:32:cc:dd:ee",
+      ip: "192.168.1.50",
+      mac: "00:11:32:cc:dd:ee",
+      hostname: "Synology-DS923",
+      vendor: "Synology",
+      category: "nas",
+      status: "online",
+      latency_ms: 0.72,
+      open_ports: [
+        { port: 22, protocol: "tcp", service: "SSH" },
+        { port: 443, protocol: "tcp", service: "HTTPS" },
+        { port: 445, protocol: "tcp", service: "SMB" },
+      ],
+      parent_id: "mac:74:ac:b9:02:00:02",
+      uplink_port: "Switch Port 2 · 1GbE",
+      source: "scan",
+      model: "DS923+",
+      notes: null,
+      is_unifi_managed: false,
+      is_local_host: false,
+      has_kvm: false,
+      last_seen_iso: new Date().toISOString(),
+    },
+  ],
+};
+
+const mockTopologyListeners = new Set<(t: NetworkTopologyState) => void>();
+function notifyMockTopology() {
+  const clone = structuredClone(mockTopology);
+  mockTopologyListeners.forEach((fn) => fn(clone));
+}
 
 let mockAutostart = true;
 
@@ -613,5 +856,154 @@ export const api = {
       return () => mockLogListeners.delete(cb);
     }
     return listen<LogEntry>("bordercontrol://log", (e) => cb(e.payload));
+  },
+
+  // --- BorderControl v2.0: Network Topology, Advanced LAN Scanner & Launchers ---
+
+  async getNetworkTopology(): Promise<NetworkTopologyState> {
+    if (!isTauriRuntime()) return structuredClone(mockTopology);
+    return invoke<NetworkTopologyState>("get_network_topology");
+  },
+
+  async startLanScan(cidr: string): Promise<void> {
+    if (!isTauriRuntime()) {
+      mockTopology.scan = {
+        running: false,
+        cidr,
+        scanned: 254,
+        total: 254,
+        found: mockTopology.devices.length,
+        phase: "complete",
+      };
+      appendMockLog("INFO", "bordercontrol_lib::network_scanner", `LAN scan completed on ${cidr}`);
+      notifyMockTopology();
+      return;
+    }
+    return invoke("start_lan_scan", { cidr });
+  },
+
+  async cancelLanScan(): Promise<void> {
+    if (!isTauriRuntime()) {
+      mockTopology.scan.running = false;
+      mockTopology.scan.phase = "cancelled";
+      notifyMockTopology();
+      return;
+    }
+    return invoke("cancel_lan_scan");
+  },
+
+  async rescanNetworkDevice(id: string): Promise<NetworkDevice> {
+    if (!isTauriRuntime()) {
+      const dev = mockTopology.devices.find((d) => d.id === id);
+      if (!dev) throw new Error("Device not found");
+      notifyMockTopology();
+      return structuredClone(dev);
+    }
+    return invoke<NetworkDevice>("rescan_network_device", { id });
+  },
+
+  async saveNetworkDevice(payload: SaveNetworkDevicePayload): Promise<NetworkDevice> {
+    if (!isTauriRuntime()) {
+      const id = payload.id || `ip:${payload.ip}`;
+      const existingIdx = mockTopology.devices.findIndex((d) => d.id === id || d.ip === payload.ip);
+      const next: NetworkDevice = {
+        id,
+        ip: payload.ip,
+        mac: payload.mac ?? null,
+        hostname: payload.hostname || payload.ip,
+        vendor: payload.vendor ?? null,
+        category: payload.category,
+        status: "online",
+        latency_ms: 0.9,
+        open_ports:
+          payload.category === "printer"
+            ? [
+                { port: 80, protocol: "tcp", service: "HTTP" },
+                { port: 9100, protocol: "tcp", service: "JetDirect Print" },
+              ]
+            : payload.category === "vm_host"
+              ? [
+                  { port: 22, protocol: "tcp", service: "SSH" },
+                  { port: 8006, protocol: "tcp", service: "Proxmox VE" },
+                ]
+              : payload.category === "switch" || payload.category === "router"
+                ? [
+                    { port: 22, protocol: "tcp", service: "SSH" },
+                    { port: 443, protocol: "tcp", service: "HTTPS" },
+                  ]
+                : [{ port: 3389, protocol: "tcp", service: "RDP" }],
+        parent_id: payload.parent_id ?? mockTopology.devices[1]?.id ?? null,
+        uplink_port: payload.uplink_port ?? null,
+        source: "manual",
+        model: payload.model ?? null,
+        notes: payload.notes ?? null,
+        is_unifi_managed: false,
+        is_local_host: false,
+        has_kvm: false,
+        last_seen_iso: new Date().toISOString(),
+      };
+      if (existingIdx >= 0) {
+        mockTopology.devices[existingIdx] = next;
+      } else {
+        mockTopology.devices.push(next);
+      }
+      notifyMockTopology();
+      return structuredClone(next);
+    }
+    return invoke<NetworkDevice>("save_network_device", { payload });
+  },
+
+  async deleteNetworkDevice(id: string): Promise<void> {
+    if (!isTauriRuntime()) {
+      mockTopology.devices = mockTopology.devices.filter((d) => d.id !== id);
+      notifyMockTopology();
+      return;
+    }
+    return invoke("delete_network_device", { id });
+  },
+
+  async clearScannedDevices(): Promise<void> {
+    if (!isTauriRuntime()) {
+      mockTopology.devices = mockTopology.devices.filter(
+        (d) => d.source === "manual" || d.is_local_host
+      );
+      notifyMockTopology();
+      return;
+    }
+    return invoke("clear_scanned_devices");
+  },
+
+  async syncUnifiOs(config: UnifiConnectConfig): Promise<string> {
+    if (!isTauriRuntime()) {
+      mockTopology.unifi_connected = true;
+      mockTopology.unifi_last_sync = new Date().toTimeString().slice(0, 8);
+      notifyMockTopology();
+      return `Synced UniFi OS topology from ${config.url}`;
+    }
+    return invoke<string>("sync_unifi_os", { config });
+  },
+
+  async launchDeviceAction(params: {
+    action: "rdp" | "web" | "http" | "https" | "ssh" | "telnet" | "vnc" | "smb";
+    ip: string;
+    port?: number;
+    username?: string;
+  }): Promise<string> {
+    if (!isTauriRuntime()) {
+      const msg = `[Preview] Launched ${params.action.toUpperCase()} → ${params.ip}${
+        params.port ? `:${params.port}` : ""
+      }`;
+      appendMockLog("INFO", "bordercontrol_lib::launcher", msg);
+      return msg;
+    }
+    return invoke<string>("launch_device_action", params);
+  },
+
+  async onTopology(cb: (state: NetworkTopologyState) => void): Promise<UnlistenFn> {
+    if (!isTauriRuntime()) {
+      mockTopologyListeners.add(cb);
+      return () => mockTopologyListeners.delete(cb);
+    }
+    return listen<NetworkTopologyState>("bordercontrol://topology", (e) => cb(e.payload));
   },
 };

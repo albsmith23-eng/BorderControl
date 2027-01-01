@@ -78,12 +78,10 @@ jobs:
             - **Linux (x64)**: Download `.deb` or `.AppImage`.
 
             ### Highlights
-            - Visual drag-and-drop monitor & edge layout map
-            - LAN auto-discovery radar + 1-click pairing & DTLS fingerprint authorization
-            - System tray mode & launch automatically on startup
-            - Fingerprint-verified cross-device shared clipboard sync
-            - Custom global hotkeys (Lock Cursor, Emergency Release, Quick Focus) + low-level capture release chord
-            - Live RTT latency sparklines & searchable real-time engine log console
+            - **UniFi OS-Style Interactive Network Topology**: Live hierarchical graph from Gateway → Switches/APs → VM Hosts → VMs, PCs & Printers, with direct UniFi OS Server sync (API Key or local credentials)
+            - **Advanced IP & Open-Port LAN Scanner**: Fast concurrent CIDR/range sweep with ARP MAC + OUI vendor lookup, open port inspection (RDP, SSH, Telnet, HTTP/HTTPS, Proxmox `:8006`, Printers `:9100`/`:631`, SMB, VNC), and manual device inventory
+            - **1-Click Actionable Remote Access**: Launch Windows RDP (`mstsc`), Web Admin UIs (Printers, Proxmox/ESXi VM hosts, Routers), and PuTTY (`-ssh` / `-telnet`) directly from any node
+            - **Cross-Platform Software KVM**: Drag-and-drop screen-edge mapping, DTLS 1.2 encryption (LanMouse wire-compatible), multi-NIC auto-discovery, shared clipboard, global hotkeys, and system tray mode
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

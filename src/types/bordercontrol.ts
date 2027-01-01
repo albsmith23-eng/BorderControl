@@ -91,10 +91,101 @@ export interface AppSettings {
   hotkey_release_cursor: string;
   hotkey_quick_switch: string;
   device_alias: string | null;
+  putty_path: string | null;
+  default_scan_cidr: string | null;
+  unifi_url: string | null;
+  unifi_site: string;
+  unifi_username: string | null;
+  unifi_api_key: string | null;
+  unifi_ignore_tls: boolean;
+}
+
+export type DeviceCategory =
+  | "router"
+  | "switch"
+  | "access_point"
+  | "vm_host"
+  | "vm"
+  | "server"
+  | "pc"
+  | "printer"
+  | "nas"
+  | "peripheral"
+  | "unknown";
+
+export interface OpenPort {
+  port: number;
+  protocol: string;
+  service: string;
+}
+
+export interface NetworkDevice {
+  id: string;
+  ip: string;
+  mac: string | null;
+  hostname: string;
+  vendor: string | null;
+  category: DeviceCategory;
+  status: "online" | "offline" | string;
+  latency_ms: number | null;
+  open_ports: OpenPort[];
+  parent_id: string | null;
+  uplink_port: string | null;
+  source: "scan" | "unifi" | "manual" | "kvm" | string;
+  model: string | null;
+  notes: string | null;
+  is_unifi_managed: boolean;
+  is_local_host: boolean;
+  has_kvm: boolean;
+  last_seen_iso: string;
+}
+
+export interface ScanProgress {
+  running: boolean;
+  cidr: string;
+  scanned: number;
+  total: number;
+  found: number;
+  phase: string;
+}
+
+export interface NetworkTopologyState {
+  devices: NetworkDevice[];
+  scan: ScanProgress;
+  gateway_ip: string | null;
+  unifi_connected: boolean;
+  unifi_controller_name: string | null;
+  unifi_last_sync: string | null;
+  unifi_error: string | null;
+}
+
+export interface SaveNetworkDevicePayload {
+  id?: string | null;
+  ip: string;
+  mac?: string | null;
+  hostname: string;
+  vendor?: string | null;
+  category: DeviceCategory;
+  parent_id?: string | null;
+  uplink_port?: string | null;
+  model?: string | null;
+  notes?: string | null;
+  scan_ports_now?: boolean;
+}
+
+export interface UnifiConnectConfig {
+  url: string;
+  site: string;
+  api_key?: string | null;
+  username?: string | null;
+  password?: string | null;
+  ignore_tls: boolean;
 }
 
 export type NavTab =
   | "topology"
+  | "network"
+  | "scanner"
   | "discovery"
   | "security"
   | "clipboard"
