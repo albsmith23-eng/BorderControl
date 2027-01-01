@@ -9,6 +9,7 @@ import type {
   LogEntry,
   NetworkDevice,
   NetworkTopologyState,
+  RdpShadowStatus,
   SaveNetworkDevicePayload,
   UnifiConnectConfig,
 } from "../types/bordercontrol";
@@ -156,10 +157,16 @@ let mockSettings: AppSettings = {
   unifi_username: "admin",
   unifi_api_key: null,
   unifi_ignore_tls: true,
+  rdp_shadow_enabled: true,
+  rdp_shadow_control: true,
+  rdp_shadow_no_consent: false,
+  scan_subnets: ["192.168.1.0/24", "10.0.20.0/24"],
+  wan_scan_timeout_ms: 650,
 };
 
 let mockTopology: NetworkTopologyState = {
   gateway_ip: "192.168.1.1",
+  local_subnets: ["192.168.1.0/24"],
   unifi_connected: true,
   unifi_controller_name: "UDM-Pro Gateway",
   unifi_last_sync: "16:20:04",
@@ -194,6 +201,8 @@ let mockTopology: NetworkTopologyState = {
       is_unifi_managed: true,
       is_local_host: false,
       has_kvm: false,
+      subnet: "192.168.1.0/24",
+      is_wan: false,
       last_seen_iso: new Date().toISOString(),
     },
     {
@@ -217,6 +226,8 @@ let mockTopology: NetworkTopologyState = {
       is_unifi_managed: true,
       is_local_host: false,
       has_kvm: false,
+      subnet: "192.168.1.0/24",
+      is_wan: false,
       last_seen_iso: new Date().toISOString(),
     },
     {
@@ -237,6 +248,8 @@ let mockTopology: NetworkTopologyState = {
       is_unifi_managed: true,
       is_local_host: false,
       has_kvm: false,
+      subnet: "192.168.1.0/24",
+      is_wan: false,
       last_seen_iso: new Date().toISOString(),
     },
     {
@@ -260,6 +273,8 @@ let mockTopology: NetworkTopologyState = {
       is_unifi_managed: false,
       is_local_host: false,
       has_kvm: false,
+      subnet: "192.168.1.0/24",
+      is_wan: false,
       last_seen_iso: new Date().toISOString(),
     },
     {
@@ -283,6 +298,8 @@ let mockTopology: NetworkTopologyState = {
       is_unifi_managed: false,
       is_local_host: false,
       has_kvm: false,
+      subnet: "192.168.1.0/24",
+      is_wan: false,
       last_seen_iso: new Date().toISOString(),
     },
     {
@@ -307,6 +324,8 @@ let mockTopology: NetworkTopologyState = {
       is_unifi_managed: false,
       is_local_host: false,
       has_kvm: false,
+      subnet: "192.168.1.0/24",
+      is_wan: false,
       last_seen_iso: new Date().toISOString(),
     },
     {
@@ -331,6 +350,8 @@ let mockTopology: NetworkTopologyState = {
       is_unifi_managed: false,
       is_local_host: true,
       has_kvm: true,
+      subnet: "192.168.1.0/24",
+      is_wan: false,
       last_seen_iso: new Date().toISOString(),
     },
     {
@@ -355,6 +376,8 @@ let mockTopology: NetworkTopologyState = {
       is_unifi_managed: false,
       is_local_host: false,
       has_kvm: false,
+      subnet: "192.168.1.0/24",
+      is_wan: false,
       last_seen_iso: new Date().toISOString(),
     },
     {
@@ -379,6 +402,8 @@ let mockTopology: NetworkTopologyState = {
       is_unifi_managed: false,
       is_local_host: false,
       has_kvm: false,
+      subnet: "192.168.1.0/24",
+      is_wan: false,
       last_seen_iso: new Date().toISOString(),
     },
   ],
@@ -786,6 +811,26 @@ export const api = {
     return invoke<string>("configure_windows_firewall");
   },
 
+  async getWindowsRdpShadowStatus(): Promise<RdpShadowStatus> {
+    if (!isTauriRuntime()) {
+      return {
+        supported: true,
+        rdp_enabled: true,
+        remote_rpc_enabled: true,
+        shadow_mode: 1,
+        summary: "Ready · Full Control (User Consent)",
+      };
+    }
+    return invoke<RdpShadowStatus>("get_windows_rdp_shadow_status");
+  },
+
+  async configureWindowsRdpShadowing(mode: number): Promise<string> {
+    if (!isTauriRuntime()) {
+      return `Enabled Windows RDP Session Shadowing (mode ${mode}) + Remote RPC & Firewall rules`;
+    }
+    return invoke<string>("configure_windows_rdp_shadowing", { mode });
+  },
+
   async openMacosAccessibilitySettings(): Promise<void> {
     if (!isTauriRuntime()) return;
     return invoke("open_macos_accessibility_settings");
@@ -969,6 +1014,8 @@ export const api = {
         is_unifi_managed: false,
         is_local_host: false,
         has_kvm: false,
+        subnet: "192.168.1.0/24",
+        is_wan: false,
         last_seen_iso: new Date().toISOString(),
       };
       if (existingIdx >= 0) {
@@ -1013,7 +1060,18 @@ export const api = {
   },
 
   async launchDeviceAction(params: {
-    action: "rdp" | "web" | "http" | "https" | "ssh" | "telnet" | "vnc" | "smb";
+    action:
+      | "rdp"
+      | "rdp_shadow"
+      | "rdp_view"
+      | "rdp_standard"
+      | "web"
+      | "http"
+      | "https"
+      | "ssh"
+      | "telnet"
+      | "vnc"
+      | "smb";
     ip: string;
     port?: number;
     username?: string;

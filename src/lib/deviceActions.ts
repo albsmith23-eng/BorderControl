@@ -3,7 +3,18 @@ import type { DeviceCategory, NetworkDevice } from "../types/bordercontrol";
 export interface DeviceActionSpec {
   id: string;
   label: string;
-  action: "rdp" | "web" | "http" | "https" | "ssh" | "telnet" | "vnc" | "smb";
+  action:
+    | "rdp"
+    | "rdp_shadow"
+    | "rdp_view"
+    | "rdp_standard"
+    | "web"
+    | "http"
+    | "https"
+    | "ssh"
+    | "telnet"
+    | "vnc"
+    | "smb";
   port: number;
   primary?: boolean;
   tone?: "cyan" | "emerald" | "amber" | "default";
@@ -18,6 +29,7 @@ export const CATEGORY_LABELS: Record<DeviceCategory, string> = {
   server: "Server",
   pc: "PC / Workstation",
   printer: "Printer",
+  projector: "Projector / Display",
   nas: "NAS / Storage",
   peripheral: "Peripheral / IoT",
   unknown: "Network Device",
@@ -32,6 +44,7 @@ export const CATEGORY_OPTIONS: Array<{ value: DeviceCategory; label: string }> =
   { value: "server", label: "Server" },
   { value: "pc", label: "PC / Workstation" },
   { value: "printer", label: "Printer" },
+  { value: "projector", label: "Projector / AV Display" },
   { value: "nas", label: "NAS / Storage" },
   { value: "peripheral", label: "Network Peripheral / IoT" },
   { value: "unknown", label: "Other / Unknown" },
@@ -46,16 +59,21 @@ const WEB_PORTS = [8006, 8443, 443, 9090, 80, 8080, 631];
  * - PuTTY SSH (port 22) and PuTTY Telnet (port 23) for Switches, Routers, Linux hosts, and any SSH/Telnet listener
  * - VNC (5900) and SMB (445) when detected
  */
-export function getDeviceActions(device: NetworkDevice): DeviceActionSpec[] {
+export function getDeviceActions(
+  device: NetworkDevice,
+  options?: { rdpShadowEnabled?: boolean }
+): DeviceActionSpec[] {
   const ports = new Set(device.open_ports.map((p) => p.port));
   const actions: DeviceActionSpec[] = [];
+  const shadowMode = options?.rdpShadowEnabled ?? true;
 
-  // 1) RDP for VMs, Servers, PCs when 3389 is open (or default action for Windows VMs/PCs)
+  // 1) RDP for VMs, Servers, PCs when 3389 is open
+  // When RDP Shadowing is enabled, primary action shadows the live user session so they are NOT booted out.
   if (ports.has(3389)) {
     actions.push({
       id: "rdp-3389",
-      label: "RDP",
-      action: "rdp",
+      label: shadowMode ? "RDP Shadow" : "RDP",
+      action: shadowMode ? "rdp_shadow" : "rdp_standard",
       port: 3389,
       primary:
         device.category === "pc" ||
@@ -63,6 +81,22 @@ export function getDeviceActions(device: NetworkDevice): DeviceActionSpec[] {
         device.category === "server",
       tone: "cyan",
     });
+    if (shadowMode) {
+      actions.push({
+        id: "rdp-view-3389",
+        label: "View Only",
+        action: "rdp_view",
+        port: 3389,
+        tone: "default",
+      });
+      actions.push({
+        id: "rdp-std-3389",
+        label: "Full RDP",
+        action: "rdp_standard",
+        port: 3389,
+        tone: "amber",
+      });
+    }
   }
 
   // 2) Web Access for VM Hosts (:8006 Proxmox, :443 ESXi), Printers (:80/:631), Routers/UniFi (:443/:8443), NAS, etc.
@@ -91,6 +125,7 @@ export function getDeviceActions(device: NetworkDevice): DeviceActionSpec[] {
         primary:
           actions.every((a) => !a.primary) &&
           (device.category === "printer" ||
+            device.category === "projector" ||
             device.category === "vm_host" ||
             device.category === "router" ||
             device.category === "nas" ||
@@ -102,6 +137,15 @@ export function getDeviceActions(device: NetworkDevice): DeviceActionSpec[] {
     actions.push({
       id: "web-80-default",
       label: "Printer Web",
+      action: "http",
+      port: 80,
+      primary: true,
+      tone: "emerald",
+    });
+  } else if (device.category === "projector") {
+    actions.push({
+      id: "web-80-projector",
+      label: "Projector Web",
       action: "http",
       port: 80,
       primary: true,
@@ -176,7 +220,14 @@ export function getDeviceActions(device: NetworkDevice): DeviceActionSpec[] {
   // Fallback suggestions if no ports have been scanned yet on a manually added device
   if (actions.length === 0) {
     if (device.category === "pc" || device.category === "vm" || device.category === "server") {
-      actions.push({ id: "rdp-fallback", label: "RDP", action: "rdp", port: 3389, primary: true, tone: "cyan" });
+      actions.push({
+        id: "rdp-fallback",
+        label: shadowMode ? "RDP Shadow" : "RDP",
+        action: shadowMode ? "rdp_shadow" : "rdp_standard",
+        port: 3389,
+        primary: true,
+        tone: "cyan",
+      });
       actions.push({ id: "ssh-fallback", label: "PuTTY SSH", action: "ssh", port: 22, tone: "default" });
     } else if (device.category === "switch" || device.category === "access_point") {
       actions.push({ id: "ssh-fallback", label: "PuTTY SSH", action: "ssh", port: 22, primary: true, tone: "default" });

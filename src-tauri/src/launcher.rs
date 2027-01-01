@@ -22,7 +22,31 @@ pub fn launch_action(
     }
 
     match action.to_lowercase().as_str() {
-        "rdp" => launch_rdp(target_ip, port.unwrap_or(3389)),
+        "rdp" => {
+            if cfg!(target_os = "windows") && settings.rdp_shadow_enabled {
+                launch_rdp_shadow(
+                    target_ip,
+                    port.unwrap_or(3389),
+                    settings.rdp_shadow_control,
+                    settings.rdp_shadow_no_consent,
+                )
+            } else {
+                launch_rdp(target_ip, port.unwrap_or(3389))
+            }
+        }
+        "rdp_shadow" => launch_rdp_shadow(
+            target_ip,
+            port.unwrap_or(3389),
+            true,
+            settings.rdp_shadow_no_consent,
+        ),
+        "rdp_view" => launch_rdp_shadow(
+            target_ip,
+            port.unwrap_or(3389),
+            false,
+            settings.rdp_shadow_no_consent,
+        ),
+        "rdp_standard" => launch_rdp(target_ip, port.unwrap_or(3389)),
         "http" => launch_web(&format_web_url("http", target_ip, port.unwrap_or(80))),
         "https" | "web" => {
             let p = port.unwrap_or(443);
@@ -89,6 +113,118 @@ fn launch_rdp(ip: &str, port: u16) -> Result<String, String> {
         }
         Err(format!(
             "No RDP client found on Linux. Install remmina or freerdp to connect to {target}."
+        ))
+    }
+}
+
+/// Parses `qwinsta /server:<host>` output and returns the active Windows session ID,
+/// preferring the active local `console` session so RDP Shadow attaches to the logged-in user.
+pub fn parse_qwinsta_active_session_id(output: &str) -> Option<u32> {
+    let mut fallback_active: Option<u32> = None;
+
+    for raw_line in output.lines() {
+        let line = raw_line.trim().trim_start_matches('>');
+        if line.is_empty() || line.starts_with("SESSIONNAME") {
+            continue;
+        }
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        if tokens.len() < 3 {
+            continue;
+        }
+        // Locate the "Active" state token; session ID is always the numeric token right before it.
+        if let Some(active_idx) = tokens
+            .iter()
+            .position(|t| t.eq_ignore_ascii_case("Active"))
+        {
+            if active_idx > 0 {
+                if let Ok(session_id) = tokens[active_idx - 1].parse::<u32>() {
+                    if tokens[0].eq_ignore_ascii_case("console") {
+                        return Some(session_id);
+                    }
+                    if fallback_active.is_none() {
+                        fallback_active = Some(session_id);
+                    }
+                }
+            }
+        }
+    }
+
+    fallback_active
+}
+
+#[cfg(target_os = "windows")]
+fn query_windows_active_session_id(ip: &str) -> Option<u32> {
+    let mut cmd = Command::new("qwinsta");
+    cmd.arg(format!("/server:{ip}"))
+        .creation_flags(CREATE_NO_WINDOW);
+    let out = cmd.output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    parse_qwinsta_active_session_id(&stdout)
+}
+
+/// Launches Windows RDP Session Shadowing (`mstsc /v:<target> /shadow:<id>`) so the active
+/// local user on the remote Windows machine is NOT booted out of their desktop session.
+fn launch_rdp_shadow(
+    ip: &str,
+    port: u16,
+    control: bool,
+    no_consent: bool,
+) -> Result<String, String> {
+    let target = if port == 3389 {
+        ip.to_string()
+    } else {
+        format!("{ip}:{port}")
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        let detected = query_windows_active_session_id(ip);
+        let (session_id, was_detected) = match detected {
+            Some(id) => (id, true),
+            None => (1, false),
+        };
+
+        let mut args = vec![
+            format!("/v:{target}"),
+            format!("/shadow:{session_id}"),
+        ];
+        if control {
+            args.push("/control".to_string());
+        }
+        if no_consent {
+            args.push("/noConsentPrompt".to_string());
+        }
+
+        Command::new("mstsc.exe")
+            .args(&args)
+            .spawn()
+            .map_err(|e| format!("Failed to launch Windows RDP Shadow (mstsc.exe): {e}"))?;
+
+        let mode_label = if control { "Control" } else { "View-Only" };
+        log::info!(
+            "launched RDP Shadow ({mode_label}, session #{session_id}, detected={was_detected}, no_consent={no_consent}) → {target}"
+        );
+
+        if was_detected {
+            Ok(format!(
+                "Launched RDP Shadow ({mode_label}, session #{session_id}) → {target} — active user stays signed in"
+            ))
+        } else {
+            Ok(format!(
+                "Launched RDP Shadow ({mode_label}, session #1) → {target} — ensure RDP Session Shadowing is enabled on the remote PC"
+            ))
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (control, no_consent);
+        let msg = launch_rdp(ip, port)?;
+        Ok(format!(
+            "{msg} (RDP Shadowing is native to Windows mstsc; opened standard RDP client)"
         ))
     }
 }
@@ -287,5 +423,30 @@ fn launch_smb(ip: &str) -> Result<String, String> {
     #[cfg(not(target_os = "windows"))]
     {
         launch_web(&format!("smb://{ip}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_qwinsta_console_and_rdp_sessions() {
+        let sample = "\
+ SESSIONNAME       USERNAME                 ID  STATE   TYPE        DEVICE
+ services                                    0  Disc
+>console           Tech                      1  Active
+ rdp-tcp#4         Admin                     2  Active
+                   rdp-tcp               65536  Listen
+";
+        assert_eq!(parse_qwinsta_active_session_id(sample), Some(1));
+
+        let rdp_only = "\
+ SESSIONNAME       USERNAME                 ID  STATE   TYPE        DEVICE
+ services                                    0  Disc
+ rdp-tcp#7         WorkUser                  3  Active
+";
+        assert_eq!(parse_qwinsta_active_session_id(rdp_only), Some(3));
+        assert_eq!(parse_qwinsta_active_session_id("no active sessions"), None);
     }
 }

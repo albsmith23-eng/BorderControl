@@ -262,6 +262,8 @@ pub fn run() {
             commands::refresh_local_ips,
             commands::probe_peer_ip,
             commands::configure_windows_firewall,
+            commands::get_windows_rdp_shadow_status,
+            commands::configure_windows_rdp_shadowing,
             commands::open_macos_accessibility_settings,
             commands::prompt_macos_accessibility,
             commands::relaunch_app,

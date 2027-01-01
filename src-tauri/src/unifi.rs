@@ -1,5 +1,6 @@
 use crate::network_scanner::{
-    DeviceCategory, NetworkDevice, OpenPort, lookup_oui_vendor, make_device_id, normalize_mac,
+    DeviceCategory, NetworkDevice, OpenPort, is_private_or_local_ipv4, ipv4_subnet_label,
+    lookup_oui_vendor, make_device_id, normalize_mac,
 };
 use chrono::Utc;
 use reqwest::Client;
@@ -184,6 +185,15 @@ pub async fn sync_unifi_topology(cfg: &UnifiConnectConfig) -> Result<UnifiSyncRe
         }
 
         let id = make_device_id(mac.as_deref(), &ip);
+        let parsed_v4 = ip.parse::<std::net::Ipv4Addr>().ok();
+        let is_wan = parsed_v4.is_some_and(|v4| !is_private_or_local_ipv4(v4));
+        let subnet = parsed_v4.map(|v4| {
+            if is_wan {
+                "WAN / Public".to_string()
+            } else {
+                ipv4_subnet_label(v4)
+            }
+        });
         devices.push(NetworkDevice {
             id,
             ip,
@@ -205,6 +215,8 @@ pub async fn sync_unifi_topology(cfg: &UnifiConnectConfig) -> Result<UnifiSyncRe
             is_unifi_managed: true,
             is_local_host: false,
             has_kvm: false,
+            subnet,
+            is_wan,
             last_seen_iso: now.clone(),
         });
         dev_count += 1;
@@ -265,6 +277,15 @@ pub async fn sync_unifi_topology(cfg: &UnifiConnectConfig) -> Result<UnifiSyncRe
             .or_else(|| mac.as_deref().and_then(lookup_oui_vendor).map(String::from));
 
         let id = make_device_id(mac.as_deref(), &ip);
+        let parsed_v4 = ip.parse::<std::net::Ipv4Addr>().ok();
+        let is_wan = parsed_v4.is_some_and(|v4| !is_private_or_local_ipv4(v4));
+        let subnet = parsed_v4.map(|v4| {
+            if is_wan {
+                "WAN / Public".to_string()
+            } else {
+                ipv4_subnet_label(v4)
+            }
+        });
         devices.push(NetworkDevice {
             id,
             ip,
@@ -283,6 +304,8 @@ pub async fn sync_unifi_topology(cfg: &UnifiConnectConfig) -> Result<UnifiSyncRe
             is_unifi_managed: true,
             is_local_host: false,
             has_kvm: false,
+            subnet,
+            is_wan,
             last_seen_iso: now.clone(),
         });
         client_count += 1;

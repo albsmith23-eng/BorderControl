@@ -4,15 +4,15 @@ use crate::discovery::{DiscoveredPeer, DiscoveryService};
 use crate::launcher;
 use crate::log_buffer::{self, LogEntry};
 use crate::network_scanner::{
-    DeviceCategory, NetworkDevice, NetworkInventory, NetworkTopologyState, make_device_id,
-    scan_host_ports,
+    DeviceCategory, NetworkDevice, NetworkInventory, NetworkTopologyState,
+    is_private_or_local_ipv4, ipv4_subnet_label, make_device_id, scan_host_ports,
 };
 use crate::platform_setup;
 use crate::settings::AppSettings;
 use crate::unifi::{self, UnifiConnectConfig};
 use lan_mouse_ipc::{ClientHandle, FrontendRequest};
 use parking_lot::RwLock;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -458,6 +458,150 @@ pub fn configure_windows_firewall(state: State<'_, AppState>) -> Result<String, 
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct RdpShadowStatus {
+    pub supported: bool,
+    pub rdp_enabled: bool,
+    pub remote_rpc_enabled: bool,
+    pub shadow_mode: Option<u8>,
+    pub summary: String,
+}
+
+#[cfg(target_os = "windows")]
+fn read_windows_reg_dword(key: &str, value_name: &str) -> Option<u32> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let out = std::process::Command::new("reg")
+        .args(["query", key, "/v", value_name])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.to_lowercase().starts_with(&value_name.to_lowercase()) {
+            let last = trimmed.split_whitespace().last()?;
+            if let Some(hex) = last.strip_prefix("0x").or_else(|| last.strip_prefix("0X")) {
+                return u32::from_str_radix(hex, 16).ok();
+            }
+            return last.parse::<u32>().ok();
+        }
+    }
+    None
+}
+
+#[tauri::command]
+pub fn get_windows_rdp_shadow_status() -> RdpShadowStatus {
+    #[cfg(target_os = "windows")]
+    {
+        let deny = read_windows_reg_dword(
+            r"HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server",
+            "fDenyTSConnections",
+        );
+        let rpc = read_windows_reg_dword(
+            r"HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server",
+            "AllowRemoteRPC",
+        );
+        let shadow = read_windows_reg_dword(
+            r"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services",
+            "Shadow",
+        )
+        .and_then(|v| u8::try_from(v).ok());
+
+        let rdp_enabled = deny == Some(0);
+        let remote_rpc_enabled = rpc == Some(1);
+        let mode_text = match shadow {
+            Some(1) => "Full Control (User Consent)",
+            Some(2) => "Full Control (No Prompt)",
+            Some(3) => "View-Only (User Consent)",
+            Some(4) => "View-Only (No Prompt)",
+            Some(0) => "Disabled",
+            _ => "Not Configured",
+        };
+        let summary = if rdp_enabled && remote_rpc_enabled && matches!(shadow, Some(1..=4)) {
+            format!("Ready · {mode_text}")
+        } else if !rdp_enabled {
+            format!("RDP Off · Shadow Policy: {mode_text}")
+        } else {
+            format!("Partial · Shadow Policy: {mode_text}")
+        };
+
+        RdpShadowStatus {
+            supported: true,
+            rdp_enabled,
+            remote_rpc_enabled,
+            shadow_mode: shadow,
+            summary,
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        RdpShadowStatus {
+            supported: false,
+            rdp_enabled: false,
+            remote_rpc_enabled: false,
+            shadow_mode: None,
+            summary: "Windows-only host setting".to_string(),
+        }
+    }
+}
+
+#[tauri::command]
+pub fn configure_windows_rdp_shadowing(mode: u8) -> Result<String, String> {
+    if !(1..=4).contains(&mode) {
+        return Err("Invalid shadow mode (use 1=Control+Prompt, 2=Control No-Prompt, 3=View+Prompt, 4=View No-Prompt)".to_string());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let ps_cmds = format!(
+            "Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server' -Name fDenyTSConnections -Type DWord -Value 0; \
+             Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server' -Name AllowRemoteRPC -Type DWord -Value 1; \
+             New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services' -Force | Out-Null; \
+             Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services' -Name Shadow -Type DWord -Value {mode}; \
+             Set-Service -Name TermService -StartupType Automatic -ErrorAction SilentlyContinue; \
+             Start-Service -Name TermService -ErrorAction SilentlyContinue; \
+             Enable-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction SilentlyContinue; \
+             Enable-NetFirewallRule -DisplayGroup 'File and Printer Sharing' -ErrorAction SilentlyContinue"
+        );
+
+        let status = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                &format!(
+                    "Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList '-NoProfile -Command \"{}\"'",
+                    ps_cmds
+                ),
+            ])
+            .status()
+            .map_err(|e| format!("Failed to launch Windows RDP Shadow elevation: {e}"))?;
+
+        if status.success() {
+            let label = match mode {
+                1 => "Full Control with User Consent",
+                2 => "Full Control without Consent Prompt",
+                3 => "View-Only with User Consent",
+                _ => "View-Only without Consent Prompt",
+            };
+            log::info!("configured Windows RDP Session Shadowing (mode={mode}: {label})");
+            Ok(format!(
+                "Enabled Windows RDP Session Shadowing ({label}) + Remote RPC & Firewall rules"
+            ))
+        } else {
+            Err("Windows RDP Shadowing elevation was cancelled or failed".to_string())
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Windows RDP Session Shadowing configuration is only available on Windows".to_string())
+    }
+}
+
 #[tauri::command]
 pub fn open_macos_accessibility_settings() -> Result<(), String> {
     platform_setup::open_macos_accessibility_settings()
@@ -556,7 +700,8 @@ pub fn start_lan_scan(
     state: State<'_, AppState>,
     cidr: String,
 ) -> Result<(), String> {
-    Arc::clone(&state.inventory).start_lan_scan(app, cidr)
+    let wan_timeout_ms = state.settings.read().wan_scan_timeout_ms;
+    Arc::clone(&state.inventory).start_lan_scan(app, cidr, wan_timeout_ms)
 }
 
 #[tauri::command]
@@ -587,8 +732,20 @@ pub async fn save_network_device(
         .parse()
         .map_err(|_| format!("Invalid IPv4 address '{ip_trimmed}'"))?;
 
+    let is_wan = !is_private_or_local_ipv4(parsed_ip);
+    let subnet_label = Some(if is_wan {
+        "WAN / Public".to_string()
+    } else {
+        ipv4_subnet_label(parsed_ip)
+    });
+    let probe_timeout = if is_wan {
+        Duration::from_millis(state.settings.read().wan_scan_timeout_ms.clamp(350, 3000))
+    } else {
+        Duration::from_millis(380)
+    };
+
     let (open_ports, rtt) = if payload.scan_ports_now.unwrap_or(true) {
-        scan_host_ports(parsed_ip, Duration::from_millis(380)).await
+        scan_host_ports(parsed_ip, probe_timeout).await
     } else {
         (Vec::new(), None)
     };
@@ -645,6 +802,8 @@ pub async fn save_network_device(
         is_unifi_managed: false,
         is_local_host: false,
         has_kvm: false,
+        subnet: subnet_label,
+        is_wan,
         last_seen_iso: chrono::Utc::now().to_rfc3339(),
     };
 

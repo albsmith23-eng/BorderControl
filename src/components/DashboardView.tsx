@@ -110,7 +110,7 @@ export function DashboardView({
       { label: "Switches & APs", count: switchesAndAps, tone: "cyan" as const },
       { label: "VM Hosts & VMs", count: vmHostsAndVms, tone: "green" as const },
       { label: "PCs & Servers", count: pcsAndServers, tone: "green" as const },
-      { label: "Printers, NAS & IoT", count: printersAndNas, tone: "amber" as const },
+      { label: "Printers, Projectors & NAS", count: printersAndNas, tone: "amber" as const },
     ];
   }, [topology.devices]);
 
@@ -361,7 +361,9 @@ export function DashboardView({
             ) : (
               <div className="data-list" style={{ marginTop: 12 }}>
                 {quickConnectDevices.map((dev) => {
-                  const actions = getDeviceActions(dev).slice(0, 2);
+                  const actions = getDeviceActions(dev, {
+                    rdpShadowEnabled: settings.rdp_shadow_enabled,
+                  }).slice(0, 2);
                   return (
                     <div key={dev.id} className="data-row" style={{ padding: "9px 12px" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
@@ -418,7 +420,10 @@ export function DashboardView({
                               })
                             }
                           >
-                            {act.action === "rdp" && <Monitor size={12} />}
+                            {(act.action === "rdp" ||
+                              act.action === "rdp_shadow" ||
+                              act.action === "rdp_view" ||
+                              act.action === "rdp_standard") && <Monitor size={12} />}
                             {(act.action === "http" ||
                               act.action === "https" ||
                               act.action === "web") && <ExternalLink size={12} />}

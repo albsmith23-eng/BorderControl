@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import {
+  BookmarkPlus,
   ExternalLink,
   FolderOpen,
+  Globe,
   Monitor,
   Plus,
   Radar,
@@ -10,8 +12,10 @@ import {
   Square,
   Terminal,
   Trash2,
+  X,
 } from "lucide-react";
 import type {
+  AppSettings,
   DeviceCategory,
   NetworkDevice,
   NetworkTopologyState,
@@ -27,6 +31,7 @@ import { CategoryIcon } from "./NetworkTopologyView";
 
 interface LanScannerViewProps {
   topology: NetworkTopologyState;
+  settings: AppSettings;
   defaultCidr: string;
   onStartScan: (cidr: string) => void;
   onCancelScan: () => void;
@@ -34,6 +39,7 @@ interface LanScannerViewProps {
   onSaveDevice: (payload: SaveNetworkDevicePayload) => Promise<void>;
   onDeleteDevice: (id: string) => void;
   onClearScanned: () => void;
+  onUpdateSettings: (next: AppSettings) => void;
   onLaunchAction: (params: {
     action: DeviceActionSpec["action"];
     ip: string;
@@ -48,10 +54,12 @@ type FilterGroup =
   | "vms"
   | "pcs"
   | "printers"
+  | "wan"
   | "other";
 
 export function LanScannerView({
   topology,
+  settings,
   defaultCidr,
   onStartScan,
   onCancelScan,
@@ -59,6 +67,7 @@ export function LanScannerView({
   onSaveDevice,
   onDeleteDevice,
   onClearScanned,
+  onUpdateSettings,
   onLaunchAction,
 }: LanScannerViewProps) {
   const [cidr, setCidr] = useState(topology.scan.cidr || defaultCidr);
@@ -89,7 +98,14 @@ export function LanScannerView({
       if (filter === "pcs" && !["pc", "server"].includes(d.category)) {
         return false;
       }
-      if (filter === "printers" && d.category !== "printer") {
+      if (filter === "printers" && !["printer", "projector"].includes(d.category)) {
+        return false;
+      }
+      if (
+        filter === "wan" &&
+        !d.is_wan &&
+        !(d.subnet && !topology.local_subnets.includes(d.subnet))
+      ) {
         return false;
       }
       if (filter === "other" && !["nas", "peripheral", "unknown"].includes(d.category)) {
@@ -104,23 +120,35 @@ export function LanScannerView({
         d.hostname.toLowerCase().includes(q) ||
         (d.mac?.toLowerCase().includes(q) ?? false) ||
         (d.vendor?.toLowerCase().includes(q) ?? false) ||
+        (d.subnet?.toLowerCase().includes(q) ?? false) ||
         CATEGORY_LABELS[d.category].toLowerCase().includes(q) ||
         portMatch
       );
     });
-  }, [topology.devices, filter, query]);
+  }, [topology.devices, topology.local_subnets, filter, query]);
 
   const counts = useMemo(() => {
-    const c = { all: topology.devices.length, infra: 0, vms: 0, pcs: 0, printers: 0, other: 0 };
+    const c = {
+      all: topology.devices.length,
+      infra: 0,
+      vms: 0,
+      pcs: 0,
+      printers: 0,
+      wan: 0,
+      other: 0,
+    };
     for (const d of topology.devices) {
       if (["router", "switch", "access_point"].includes(d.category)) c.infra++;
       else if (["vm_host", "vm"].includes(d.category)) c.vms++;
       else if (["pc", "server"].includes(d.category)) c.pcs++;
-      else if (d.category === "printer") c.printers++;
+      else if (d.category === "printer" || d.category === "projector") c.printers++;
       else c.other++;
+      if (d.is_wan || (d.subnet && !topology.local_subnets.includes(d.subnet))) {
+        c.wan++;
+      }
     }
     return c;
-  }, [topology.devices]);
+  }, [topology.devices, topology.local_subnets]);
 
   const handleAddDevice = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -151,7 +179,9 @@ export function LanScannerView({
   const launchPort = (dev: NetworkDevice, port: number) => {
     const action: DeviceActionSpec["action"] =
       port === 3389
-        ? "rdp"
+        ? settings.rdp_shadow_enabled
+          ? "rdp_shadow"
+          : "rdp_standard"
         : port === 22
           ? "ssh"
           : port === 23
@@ -164,6 +194,37 @@ export function LanScannerView({
                   ? "http"
                   : "https";
     onLaunchAction({ action, ip: dev.ip, port });
+  };
+
+  const allLocalCombined = useMemo(() => {
+    const subs = topology.local_subnets.length > 0 ? topology.local_subnets : [defaultCidr];
+    return subs.join(", ");
+  }, [topology.local_subnets, defaultCidr]);
+
+  const allSavedAndLocalCombined = useMemo(() => {
+    const set = new Set<string>([
+      ...(topology.local_subnets.length > 0 ? topology.local_subnets : [defaultCidr]),
+      ...(settings.scan_subnets ?? []),
+    ]);
+    return Array.from(set).filter(Boolean).join(", ");
+  }, [topology.local_subnets, settings.scan_subnets, defaultCidr]);
+
+  const saveCurrentTarget = () => {
+    const trimmed = cidr.trim();
+    if (!trimmed) return;
+    const existing = settings.scan_subnets ?? [];
+    if (existing.includes(trimmed)) return;
+    onUpdateSettings({
+      ...settings,
+      scan_subnets: [...existing, trimmed],
+    });
+  };
+
+  const removeSavedTarget = (target: string) => {
+    onUpdateSettings({
+      ...settings,
+      scan_subnets: (settings.scan_subnets ?? []).filter((s) => s !== target),
+    });
   };
 
   return (
@@ -184,15 +245,16 @@ export function LanScannerView({
               e.preventDefault();
               onStartScan(cidr.trim());
             }}
-            style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}
+            style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", flex: "1 1 360px" }}
           >
             <input
               id="scanner-cidr-input"
               className="input mono"
-              style={{ width: 225 }}
+              style={{ width: 320, maxWidth: "100%" }}
               value={cidr}
               onChange={(e) => setCidr(e.target.value)}
-              placeholder="192.168.1.0/24 or 192.168.1.1-254"
+              placeholder="192.168.1.0/24, 10.0.20.0/24, host.example.com"
+              title="Enter one or more comma-separated LAN CIDRs, IP ranges, public WAN IPs, or DNS hostnames"
             />
             {topology.scan.running ? (
               <button
@@ -210,9 +272,18 @@ export function LanScannerView({
                 className="btn btn-primary btn-sm"
               >
                 <Radar size={13} />
-                Scan Network
+                Scan Targets
               </button>
             )}
+            <button
+              type="button"
+              className="btn btn-sm"
+              title="Save this LAN/WAN target list as a quick-scan preset"
+              onClick={saveCurrentTarget}
+            >
+              <BookmarkPlus size={13} />
+              Save Subnet
+            </button>
           </form>
 
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -253,6 +324,105 @@ export function LanScannerView({
               Clear Scanned
             </button>
           </div>
+        </div>
+
+        {/* Multi-Subnet LAN & WAN Preset Chips */}
+        <div
+          style={{
+            marginTop: 10,
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            flexWrap: "wrap",
+          }}
+        >
+          <span style={{ fontSize: 11, color: "var(--text-muted)", marginRight: 2 }}>
+            Subnets &amp; WAN:
+          </span>
+          {topology.local_subnets.length > 1 && (
+            <button
+              type="button"
+              className="pill cyan"
+              style={{ cursor: "pointer" }}
+              disabled={topology.scan.running}
+              onClick={() => {
+                setCidr(allLocalCombined);
+                onStartScan(allLocalCombined);
+              }}
+            >
+              All Local ({topology.local_subnets.length})
+            </button>
+          )}
+          {(settings.scan_subnets?.length ?? 0) > 0 && (
+            <button
+              type="button"
+              className="pill green"
+              style={{ cursor: "pointer" }}
+              disabled={topology.scan.running}
+              onClick={() => {
+                setCidr(allSavedAndLocalCombined);
+                onStartScan(allSavedAndLocalCombined);
+              }}
+            >
+              <Globe size={10} />
+              Scan All LAN + Saved
+            </button>
+          )}
+          {topology.local_subnets.map((sub) => (
+            <button
+              key={`local-${sub}`}
+              type="button"
+              className="pill"
+              style={{ cursor: "pointer", fontFamily: "var(--font-mono)" }}
+              onClick={() => setCidr(sub)}
+              title="Click to load this local adapter subnet"
+            >
+              {sub}
+            </button>
+          ))}
+          {(settings.scan_subnets ?? []).map((sub) => (
+            <span
+              key={`saved-${sub}`}
+              className="pill amber"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+                fontFamily: "var(--font-mono)",
+              }}
+            >
+              <button
+                type="button"
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "inherit",
+                  font: "inherit",
+                  padding: 0,
+                  cursor: "pointer",
+                }}
+                onClick={() => setCidr(sub)}
+                title="Load saved subnet / WAN target"
+              >
+                {sub}
+              </button>
+              <button
+                type="button"
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "inherit",
+                  padding: 0,
+                  cursor: "pointer",
+                  display: "inline-flex",
+                }}
+                title="Remove saved target"
+                onClick={() => removeSavedTarget(sub)}
+              >
+                <X size={10} />
+              </button>
+            </span>
+          ))}
         </div>
 
         {/* Live Scan Progress Bar */}
@@ -397,7 +567,8 @@ export function LanScannerView({
             ["infra", `Routers, Switches & APs (${counts.infra})`],
             ["vms", `VM Hosts & VMs (${counts.vms})`],
             ["pcs", `PCs & Servers (${counts.pcs})`],
-            ["printers", `Printers (${counts.printers})`],
+            ["printers", `Printers & Projectors (${counts.printers})`],
+            ["wan", `Remote / WAN (${counts.wan})`],
             ["other", `NAS & Peripherals (${counts.other})`],
           ] as Array<[FilterGroup, string]>
         ).map(([id, label]) => (
@@ -442,7 +613,9 @@ export function LanScannerView({
                 </tr>
               ) : (
                 filteredDevices.map((dev) => {
-                  const actions = getDeviceActions(dev);
+                  const actions = getDeviceActions(dev, {
+                    rdpShadowEnabled: settings.rdp_shadow_enabled,
+                  });
                   return (
                     <tr key={dev.id}>
                       <td>
@@ -467,6 +640,9 @@ export function LanScannerView({
                               <span>{dev.hostname}</span>
                               {dev.is_unifi_managed && (
                                 <span className="pill cyan">UniFi</span>
+                              )}
+                              {dev.is_wan && (
+                                <span className="pill amber">WAN</span>
                               )}
                             </div>
                             <div
@@ -500,6 +676,7 @@ export function LanScannerView({
                           {dev.latency_ms !== null
                             ? `${dev.latency_ms.toFixed(1)} ms`
                             : "—"}
+                          {dev.subnet ? ` · ${dev.subnet}` : ""}
                         </div>
                       </td>
 
@@ -570,7 +747,10 @@ export function LanScannerView({
                                 })
                               }
                             >
-                              {act.action === "rdp" && <Monitor size={12} />}
+                              {(act.action === "rdp" ||
+                                act.action === "rdp_shadow" ||
+                                act.action === "rdp_view" ||
+                                act.action === "rdp_standard") && <Monitor size={12} />}
                               {(act.action === "http" ||
                                 act.action === "https" ||
                                 act.action === "web") && <ExternalLink size={12} />}
