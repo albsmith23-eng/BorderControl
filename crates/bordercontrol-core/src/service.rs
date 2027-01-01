@@ -62,8 +62,12 @@ pub struct Service {
     pending_frontend_events: VecDeque<FrontendEvent>,
     /// status of input capture (enabled / disabled)
     capture_status: Status,
+    /// active input capture backend name (None when disabled)
+    capture_backend: Option<String>,
     /// status of input emulation (enabled / disabled)
     emulation_status: Status,
+    /// active input emulation backend name (None when disabled)
+    emulation_backend: Option<String>,
     /// keep track of registered connections to avoid duplicate barriers
     incoming_conns: HashSet<SocketAddr>,
     /// map from capture handle to connection info
@@ -195,7 +199,9 @@ impl Service {
             port,
             pending_frontend_events: Default::default(),
             capture_status: Default::default(),
+            capture_backend: None,
             emulation_status: Default::default(),
+            emulation_backend: None,
             incoming_conn_info: Default::default(),
             incoming_conns: Default::default(),
             next_trigger_handle: 0,
@@ -486,11 +492,15 @@ impl Service {
             },
             EmulationEvent::EmulationDisabled => {
                 self.emulation_status = Status::Disabled;
+                self.emulation_backend = None;
                 self.notify_frontend(FrontendEvent::EmulationStatus(self.emulation_status));
+                self.notify_frontend(FrontendEvent::EmulationBackend(None));
             }
-            EmulationEvent::EmulationEnabled => {
+            EmulationEvent::EmulationEnabled(backend) => {
                 self.emulation_status = Status::Enabled;
+                self.emulation_backend = Some(backend.clone());
                 self.notify_frontend(FrontendEvent::EmulationStatus(self.emulation_status));
+                self.notify_frontend(FrontendEvent::EmulationBackend(Some(backend)));
             }
             EmulationEvent::ReleaseNotify => self.capture.release(),
             EmulationEvent::Connected { addr, fingerprint } => {
@@ -527,11 +537,15 @@ impl Service {
             }
             ICaptureEvent::CaptureDisabled => {
                 self.capture_status = Status::Disabled;
+                self.capture_backend = None;
                 self.notify_frontend(FrontendEvent::CaptureStatus(self.capture_status));
+                self.notify_frontend(FrontendEvent::CaptureBackend(None));
             }
-            ICaptureEvent::CaptureEnabled => {
+            ICaptureEvent::CaptureEnabled(backend) => {
                 self.capture_status = Status::Enabled;
+                self.capture_backend = Some(backend.clone());
                 self.notify_frontend(FrontendEvent::CaptureStatus(self.capture_status));
+                self.notify_frontend(FrontendEvent::CaptureBackend(Some(backend)));
             }
             ICaptureEvent::ClientEntered(handle) => {
                 log::info!("entering client {handle} ...");
@@ -578,7 +592,13 @@ impl Service {
     fn sync_frontend(&mut self) {
         self.enumerate();
         self.notify_frontend(FrontendEvent::EmulationStatus(self.emulation_status));
+        self.notify_frontend(FrontendEvent::EmulationBackend(
+            self.emulation_backend.clone(),
+        ));
         self.notify_frontend(FrontendEvent::CaptureStatus(self.capture_status));
+        self.notify_frontend(FrontendEvent::CaptureBackend(
+            self.capture_backend.clone(),
+        ));
         self.notify_frontend(FrontendEvent::PortChanged(self.port, None));
         self.notify_frontend(FrontendEvent::PublicKeyFingerprint(
             self.public_key_fingerprint.clone(),

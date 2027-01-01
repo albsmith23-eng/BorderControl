@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -11,6 +12,8 @@ import {
   Power,
   RefreshCw,
   Save,
+  Shield,
+  ShieldCheck,
   Trash2,
   Wifi,
 } from "lucide-react";
@@ -44,8 +47,10 @@ interface TopologyMapProps {
     pos?: EdgePosition;
   }) => void;
   onPairPeer: (peer: DiscoveredPeer, pos: EdgePosition) => void;
+  onTrustPeer: (peer: DiscoveredPeer) => void;
   onEnableCapture: () => void;
   onEnableEmulation: () => void;
+  onRelaunchAsAdmin: () => void;
 }
 
 const EDGES: Array<{ id: EdgePosition; label: string; icon: React.ReactNode }> = [
@@ -65,14 +70,17 @@ export function TopologyMap({
   onResolveDns,
   onAddClient,
   onPairPeer,
+  onTrustPeer,
   onEnableCapture,
   onEnableEmulation,
+  onRelaunchAsAdmin,
 }: TopologyMapProps) {
   const [selectedHandle, setSelectedHandle] = useState<number | null>(
     snapshot.clients[0]?.handle ?? null
   );
   const [dragOverEdge, setDragOverEdge] = useState<EdgePosition | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [dismissAdminHint, setDismissAdminHint] = useState(false);
 
   // Add device form state
   const [newHost, setNewHost] = useState("");
@@ -228,6 +236,35 @@ export function TopologyMap({
         </div>
       )}
 
+      {snapshot.os_name === "Windows" &&
+        !snapshot.is_elevated &&
+        !dismissAdminHint && (
+          <div className="alert-banner">
+            <span>
+              <strong>Windows Tip:</strong> Running as Standard User. To click
+              inside elevated / Administrator windows on this PC when controlled
+              remotely, relaunch as Administrator.
+            </span>
+            <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={onRelaunchAsAdmin}
+              >
+                <Shield size={12} />
+                Relaunch as Admin
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setDismissAdminHint(true)}
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
       <div className="topology-layout">
         {/* Interactive Spatial Screen Map */}
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -281,6 +318,12 @@ export function TopologyMap({
                       const rtt = findLatencyForClient(client);
                       const isCursorHere =
                         snapshot.active_client === client.handle;
+                      const dnsUnresolved =
+                        Boolean(client.hostname) &&
+                        !client.resolving &&
+                        !client.alive &&
+                        client.fix_ips.length === 0 &&
+                        client.dns_ips.length === 0;
                       const label =
                         client.hostname ||
                         client.fix_ips[0] ||
@@ -341,12 +384,23 @@ export function TopologyMap({
                                 overflow: "hidden",
                                 textOverflow: "ellipsis",
                                 whiteSpace: "nowrap",
+                                color: dnsUnresolved
+                                  ? "var(--accent-amber)"
+                                  : undefined,
                               }}
+                              title={
+                                dnsUnresolved
+                                  ? "Hostname could not be resolved via DNS — set a Fixed IP in the Device Inspector or pair via KVM Radar"
+                                  : undefined
+                              }
                             >
-                              {client.fix_ips[0] ||
-                                client.ips[0] ||
-                                "DNS pending"}
-                              :{client.port}
+                              {dnsUnresolved
+                                ? "DNS unresolved"
+                                : `${
+                                    client.fix_ips[0] ||
+                                    client.ips[0] ||
+                                    "DNS pending"
+                                  }:${client.port}`}
                             </span>
                             <div
                               style={{
@@ -411,7 +465,7 @@ export function TopologyMap({
               >
                 <span className="pill cyan">
                   <Monitor size={11} />
-                  HOST
+                  THIS PC
                 </span>
                 <span
                   className={`pill ${
@@ -466,70 +520,109 @@ export function TopologyMap({
                   className={`pill ${
                     snapshot.capture_status === "enabled" ? "green" : "amber"
                   }`}
+                  title={`Capture backend: ${snapshot.capture_backend ?? "none"}`}
                 >
-                  Capture: {snapshot.capture_status}
+                  Capture: {snapshot.capture_backend ?? snapshot.capture_status}
                 </span>
                 <span
                   className={`pill ${
-                    snapshot.emulation_status === "enabled" ? "green" : "amber"
+                    snapshot.emulation_status === "enabled" &&
+                    snapshot.emulation_backend !== "dummy"
+                      ? "green"
+                      : "amber"
                   }`}
+                  title={`Emulation backend: ${snapshot.emulation_backend ?? "none"}`}
                 >
-                  Emulation: {snapshot.emulation_status}
+                  Emulation:{" "}
+                  {snapshot.emulation_backend ?? snapshot.emulation_status}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Drag-to-Pair Discovered LAN Peers Tray */}
+          {/* Drag-to-Pair or 1-Click Trust Only Discovered LAN Peers Tray */}
           {unpairedPeers.length > 0 && (
             <div className="panel" style={{ padding: "14px 16px" }}>
               <div className="panel-header" style={{ marginBottom: 10 }}>
                 <div>
                   <h3 className="panel-title" style={{ fontSize: 13.5 }}>
                     <Wifi size={15} color="var(--accent-cyan)" />
-                    Nearby Unpaired Devices — Drag onto any edge above
+                    Nearby Devices — Drag to an edge (Host) or Trust Only (Receive-Only Client)
                   </h3>
                 </div>
               </div>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                {unpairedPeers.map((peer) => (
-                  <div
-                    key={peer.fingerprint}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData(
-                        "application/x-bc-peer",
-                        JSON.stringify(peer)
-                      );
-                    }}
-                    className="screen-node"
-                    style={{ minWidth: 215, flex: "0 1 auto" }}
-                  >
-                    <div className="screen-node-top">
-                      <span
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
+                {unpairedPeers.map((peer) => {
+                  const isTrusted = Boolean(
+                    snapshot.authorized_keys[peer.fingerprint.toLowerCase()]
+                  );
+                  const versionMismatch =
+                    Boolean(peer.version) && peer.version !== snapshot.version;
+                  return (
+                    <div
+                      key={peer.fingerprint}
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData(
+                          "application/x-bc-peer",
+                          JSON.stringify(peer)
+                        );
+                      }}
+                      className="screen-node"
+                      style={{ minWidth: 235, flex: "0 1 auto", gap: 7 }}
+                    >
+                      <div className="screen-node-top">
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            minWidth: 0,
+                          }}
+                        >
+                          <Laptop size={14} color="var(--accent-cyan)" style={{ flexShrink: 0 }} />
+                          <span className="screen-node-name">
+                            {peer.hostname}
+                          </span>
+                        </span>
+                        <span className="pill">{peer.os}</span>
+                      </div>
+                      <div className="screen-node-meta">
+                        <span>{peer.ip}</span>
+                        <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                          {versionMismatch && (
+                            <span
+                              className="pill amber"
+                              style={{ padding: "1px 5px", fontSize: 10 }}
+                              title={`Running v${peer.version}; this PC is v${snapshot.version}`}
+                            >
+                              <AlertTriangle size={9} />
+                              v{peer.version}
+                            </span>
+                          )}
+                          {peer.latency_ms !== null && (
+                            <span style={{ color: "var(--accent-emerald)" }}>
+                              {peer.latency_ms.toFixed(1)} ms
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${isTrusted ? "" : "btn-primary"}`}
+                        disabled={isTrusted}
+                        style={{ width: "100%", justifyContent: "center", padding: "4px 8px" }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onTrustPeer(peer);
                         }}
                       >
-                        <Laptop size={14} color="var(--accent-cyan)" />
-                        <span className="screen-node-name">
-                          {peer.hostname}
-                        </span>
-                      </span>
-                      <span className="pill">{peer.os}</span>
+                        <ShieldCheck size={12} />
+                        {isTrusted ? "Trusted (Receive Ready) ✓" : "Trust Only (Receive)"}
+                      </button>
                     </div>
-                    <div className="screen-node-meta">
-                      <span>{peer.ip}</span>
-                      {peer.latency_ms !== null && (
-                        <span style={{ color: "var(--accent-emerald)" }}>
-                          {peer.latency_ms.toFixed(1)} ms
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -566,7 +659,7 @@ export function TopologyMap({
               </div>
               <div className="field-group">
                 <label className="field-label" htmlFor="add-ip">
-                  Static IP Address (optional)
+                  Static IP Address (recommended)
                 </label>
                 <input
                   id="add-ip"
@@ -663,7 +756,7 @@ export function TopologyMap({
 
               <div className="field-group">
                 <label className="field-label" htmlFor="insp-host">
-                  Hostname
+                  Hostname (optional if Fixed IP is set)
                 </label>
                 <div style={{ display: "flex", gap: 6 }}>
                   <input
@@ -682,6 +775,40 @@ export function TopologyMap({
                     <RefreshCw size={13} />
                   </button>
                 </div>
+                {editHost.trim() && editIps.trim() && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{
+                      alignSelf: "flex-start",
+                      padding: "2px 6px",
+                      fontSize: 11,
+                      marginTop: 2,
+                      maxWidth: "100%",
+                      whiteSpace: "normal",
+                      textAlign: "left",
+                    }}
+                    title="Clears the hostname so BorderControl connects directly by Fixed IP without DNS lookup warnings"
+                    onClick={() => {
+                      setEditHost("");
+                      const fix_ips = editIps
+                        .split(",")
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      onUpdateClient({
+                        handle: selectedClient.handle,
+                        hostname: null,
+                        fix_ips,
+                        port: Number(editPort) || 4242,
+                        pos: editEdge,
+                        enter_hook: editEnterHook.trim() || null,
+                        leave_hook: editLeaveHook.trim() || null,
+                      });
+                    }}
+                  >
+                    Use IP only (clear hostname)
+                  </button>
+                )}
               </div>
 
               <div className="field-group">

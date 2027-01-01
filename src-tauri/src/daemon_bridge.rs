@@ -85,7 +85,12 @@ pub struct AppSnapshot {
     pub port_error: Option<String>,
     pub fingerprint: String,
     pub capture_status: String,
+    pub capture_backend: Option<String>,
     pub emulation_status: String,
+    pub emulation_backend: Option<String>,
+    pub macos_accessibility_trusted: Option<bool>,
+    pub macos_needs_relaunch: bool,
+    pub is_elevated: bool,
     pub capture_locked: bool,
     pub active_client: Option<ClientHandle>,
     pub release_bind: Vec<String>,
@@ -113,7 +118,12 @@ impl AppSnapshot {
             port_error: None,
             fingerprint: String::new(),
             capture_status: "disabled".to_string(),
+            capture_backend: None,
             emulation_status: "disabled".to_string(),
+            emulation_backend: None,
+            macos_accessibility_trusted: crate::platform_setup::macos_accessibility_trusted(),
+            macos_needs_relaunch: false,
+            is_elevated: crate::platform_setup::is_process_elevated(),
             capture_locked: false,
             active_client: None,
             release_bind: vec![
@@ -433,6 +443,12 @@ impl DaemonBridge {
                 FrontendEvent::ReleaseBindChanged(keys) => {
                     snap.release_bind = keys;
                 }
+                FrontendEvent::CaptureBackend(backend) => {
+                    snap.capture_backend = backend;
+                }
+                FrontendEvent::EmulationBackend(backend) => {
+                    snap.emulation_backend = backend;
+                }
             }
         }
 
@@ -440,6 +456,25 @@ impl DaemonBridge {
             self.sync_peer_targets();
         }
         self.emit_state(app);
+    }
+
+    pub fn update_macos_accessibility(
+        &self,
+        app: &AppHandle,
+        trusted: bool,
+        needs_relaunch: bool,
+    ) {
+        let changed = {
+            let mut snap = self.snapshot.write();
+            let prev_t = snap.macos_accessibility_trusted;
+            let prev_r = snap.macos_needs_relaunch;
+            snap.macos_accessibility_trusted = Some(trusted);
+            snap.macos_needs_relaunch = needs_relaunch;
+            prev_t != Some(trusted) || prev_r != needs_relaunch
+        };
+        if changed {
+            self.emit_state(app);
+        }
     }
 
     fn sync_peer_targets(&self) {

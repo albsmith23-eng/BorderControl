@@ -1,6 +1,6 @@
 [package]
 name = "bordercontrol"
-version = "2.0.1"
+version = "2.0.2"
 description = "BorderControl v2 — Cross-Platform Software KVM, UniFi OS Network Topology & Advanced LAN Scanner"
 authors = ["albsmith23-eng", "Ferdinand Schober (upstream LanMouse)"]
 license = "GPL-3.0-or-later"
@@ -18,6 +18,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
 bordercontrol-core = { path = "../crates/bordercontrol-core" }
 lan-mouse-ipc = { path = "../crates/lan-mouse-ipc" }
 

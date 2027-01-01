@@ -116,16 +116,25 @@ export function TelemetryLogsView({
             />
             {snapshot.daemon_connected ? "Connected" : "Offline"}
           </div>
+          <div className="metric-sub mono">
+            {snapshot.os_name} · v{snapshot.version}
+          </div>
         </div>
         <div className="metric-tile">
           <span className="metric-label">Input Capture</span>
           <div className="metric-value" style={{ textTransform: "capitalize" }}>
             <span
               className={`status-dot ${
-                snapshot.capture_status === "enabled" ? "online" : "locked"
+                snapshot.capture_status === "enabled" &&
+                snapshot.capture_backend !== "dummy"
+                  ? "online"
+                  : "locked"
               }`}
             />
             {snapshot.capture_status}
+          </div>
+          <div className="metric-sub mono">
+            Backend: {snapshot.capture_backend ?? "none (inactive)"}
           </div>
         </div>
         <div className="metric-tile">
@@ -133,10 +142,25 @@ export function TelemetryLogsView({
           <div className="metric-value" style={{ textTransform: "capitalize" }}>
             <span
               className={`status-dot ${
-                snapshot.emulation_status === "enabled" ? "online" : "locked"
+                snapshot.emulation_status === "enabled" &&
+                snapshot.emulation_backend !== "dummy"
+                  ? "online"
+                  : "offline"
               }`}
             />
-            {snapshot.emulation_status}
+            {snapshot.emulation_backend === "dummy"
+              ? "Dummy (No-Op)"
+              : snapshot.emulation_status}
+          </div>
+          <div
+            className="metric-sub mono"
+            style={
+              snapshot.emulation_backend === "dummy"
+                ? { color: "var(--accent-rose)" }
+                : undefined
+            }
+          >
+            Backend: {snapshot.emulation_backend ?? "none (permission needed)"}
           </div>
         </div>
         <div className="metric-tile">
@@ -144,6 +168,9 @@ export function TelemetryLogsView({
           <div className="metric-value">
             <Activity size={17} color="var(--accent-cyan)" />
             {avgLatency !== null ? `${avgLatency.toFixed(2)} ms` : "—"}
+          </div>
+          <div className="metric-sub">
+            {peers.length} peer{peers.length === 1 ? "" : "s"} probed
           </div>
         </div>
       </div>

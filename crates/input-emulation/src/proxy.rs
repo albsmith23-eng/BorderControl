@@ -15,8 +15,8 @@ use crate::{
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EmulationProxyEvent {
-    /// input emulation is now available
-    Enabled,
+    /// input emulation is now available with the given backend
+    Enabled(Backend),
     /// input emulation is no longer available
     Disabled,
 }
@@ -93,7 +93,7 @@ impl InputEmulationProxy {
             // terminated -> there are no more events
             return std::future::pending().await;
         };
-        self.enabled = event == EmulationProxyEvent::Enabled;
+        self.enabled = matches!(event, EmulationProxyEvent::Enabled(_));
         event
     }
 
@@ -184,7 +184,7 @@ where
             Some(emulation) => emulation.map_err(Into::into)?,
             None => return Ok(()),
         };
-        self.send_event(EmulationProxyEvent::Enabled);
+        self.send_event(EmulationProxyEvent::Enabled(emulation.backend()));
         let result = self.do_emulation_session(&mut emulation).await;
         // FIXME replace with async drop when stabilized
         emulation.terminate().await;
@@ -329,6 +329,7 @@ mod tests {
         let recorded = calls.clone();
         let proxy = InputEmulationProxy::spawn(None, move || {
             let emulation = InputEmulation {
+                backend: Backend::Dummy,
                 emulation: Box::new(FailingEmulation(calls.clone())),
                 handles: Default::default(),
                 pressed: Default::default(),
@@ -364,7 +365,10 @@ mod tests {
             assert!(!proxy.is_enabled());
 
             startup.cancel();
-            assert_eq!(proxy.event().await, EmulationProxyEvent::Enabled);
+            assert_eq!(
+                proxy.event().await,
+                EmulationProxyEvent::Enabled(Backend::Dummy)
+            );
             assert!(proxy.is_enabled());
             proxy.terminate().await;
             assert_eq!(proxy.event().await, EmulationProxyEvent::Disabled);
@@ -395,7 +399,10 @@ mod tests {
             let (mut proxy, calls) = proxy();
             proxy.create(1);
             proxy.create(2);
-            assert_eq!(proxy.event().await, EmulationProxyEvent::Enabled);
+            assert_eq!(
+                proxy.event().await,
+                EmulationProxyEvent::Enabled(Backend::Dummy)
+            );
             proxy.consume(INPUT, 1);
             assert_eq!(proxy.event().await, EmulationProxyEvent::Disabled);
             assert_eq!(take(&calls).last(), Some(&Call::Terminate));
@@ -404,7 +411,10 @@ mod tests {
             proxy.remove(2);
             proxy.create(3);
             proxy.reenable();
-            assert_eq!(proxy.event().await, EmulationProxyEvent::Enabled);
+            assert_eq!(
+                proxy.event().await,
+                EmulationProxyEvent::Enabled(Backend::Dummy)
+            );
             settle().await;
             assert_eq!(take(&calls), [Call::Create(3)]);
             proxy.terminate().await;
@@ -418,7 +428,10 @@ mod tests {
     async fn removing_an_unknown_client_does_nothing() {
         local(async {
             let (mut proxy, calls) = proxy();
-            assert_eq!(proxy.event().await, EmulationProxyEvent::Enabled);
+            assert_eq!(
+                proxy.event().await,
+                EmulationProxyEvent::Enabled(Backend::Dummy)
+            );
             proxy.remove(1);
             settle().await;
             assert_eq!(take(&calls), []);
@@ -434,7 +447,10 @@ mod tests {
             local(async {
                 let (mut proxy, calls) = proxy();
                 proxy.create(1);
-                assert_eq!(proxy.event().await, EmulationProxyEvent::Enabled);
+                assert_eq!(
+                    proxy.event().await,
+                    EmulationProxyEvent::Enabled(Backend::Dummy)
+                );
                 proxy.consume(INPUT, 1);
                 assert_eq!(proxy.event().await, EmulationProxyEvent::Disabled);
                 take(&calls);
@@ -453,7 +469,10 @@ mod tests {
     async fn dropping_the_proxy_terminates_the_backend() {
         local(async {
             let (mut proxy, calls) = proxy();
-            assert_eq!(proxy.event().await, EmulationProxyEvent::Enabled);
+            assert_eq!(
+                proxy.event().await,
+                EmulationProxyEvent::Enabled(Backend::Dummy)
+            );
             drop(proxy);
             settle().await;
             assert_eq!(take(&calls), [Call::Terminate]);

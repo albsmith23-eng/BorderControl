@@ -50,8 +50,8 @@ pub(crate) enum EmulationEvent {
     PortChanged(Result<u16, ListenerCreationError>),
     /// emulation was disabled
     EmulationDisabled,
-    /// emulation was enabled
-    EmulationEnabled,
+    /// emulation was enabled with active backend name
+    EmulationEnabled(String),
     /// capture should be released
     ReleaseNotify,
     /// peer sent us a Hello with its build commit hash. Used to
@@ -258,7 +258,9 @@ impl ListenTask {
                 }}
                 event = self.emulation_proxy.event() => {
                     let event = match event {
-                        EmulationProxyEvent::Enabled => EmulationEvent::EmulationEnabled,
+                        EmulationProxyEvent::Enabled(backend) => {
+                            EmulationEvent::EmulationEnabled(backend.to_string())
+                        }
                         EmulationProxyEvent::Disabled => EmulationEvent::EmulationDisabled,
                     };
                     self.event_tx.send(event).expect("channel closed");

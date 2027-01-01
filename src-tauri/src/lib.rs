@@ -5,6 +5,7 @@ mod discovery;
 mod launcher;
 mod log_buffer;
 mod network_scanner;
+mod platform_setup;
 mod settings;
 mod unifi;
 
@@ -174,6 +175,7 @@ fn setup_tray(app: &AppHandle, shutdown: CancellationToken) -> tauri::Result<()>
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    platform_setup::wait_if_relaunching();
     log_buffer::init_logger();
     log::info!("starting BorderControl v{}", env!("CARGO_PKG_VERSION"));
 
@@ -212,6 +214,14 @@ pub fn run() {
     let exit_shutdown = shutdown.clone();
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            log::info!("second BorderControl launch detected — focusing existing window");
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
+                let _ = win.unminimize();
+                let _ = win.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec!["--minimized"]),
@@ -223,6 +233,7 @@ pub fn run() {
             clipboard: Arc::clone(&clipboard),
             settings: Arc::clone(&settings_arc),
             inventory: Arc::clone(&inventory),
+            shutdown: shutdown.clone(),
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_snapshot,
@@ -251,6 +262,10 @@ pub fn run() {
             commands::refresh_local_ips,
             commands::probe_peer_ip,
             commands::configure_windows_firewall,
+            commands::open_macos_accessibility_settings,
+            commands::prompt_macos_accessibility,
+            commands::relaunch_app,
+            commands::relaunch_as_admin,
             commands::get_clipboard_history,
             commands::push_clipboard_now,
             commands::copy_history_item,
@@ -270,6 +285,9 @@ pub fn run() {
             let handle = app.handle().clone();
             log_buffer::attach_app(handle.clone());
 
+            // Prompt macOS TCC Accessibility/Input Monitoring permissions on first launch or post-upgrade
+            platform_setup::fire_macos_initial_prompts();
+
             // Setup native system tray
             if let Err(e) = setup_tray(&handle, setup_shutdown.clone()) {
                 log::warn!("system tray unavailable in this desktop session: {e}");
@@ -281,6 +299,41 @@ pub fn run() {
 
             // Start embedded LanMouse KVM daemon + IPC bridge
             Arc::clone(&daemon).start(handle.clone());
+
+            // On macOS, poll AXIsProcessTrusted() to detect live grant/revocation changes
+            #[cfg(target_os = "macos")]
+            {
+                let ax_daemon = Arc::clone(&daemon);
+                let ax_handle = handle.clone();
+                let ax_shutdown = setup_shutdown.clone();
+                tauri::async_runtime::spawn(async move {
+                    let initial = platform_setup::macos_accessibility_trusted().unwrap_or(false);
+                    let mut last = initial;
+                    let mut needs_relaunch = false;
+                    let mut tick = tokio::time::interval(std::time::Duration::from_millis(1500));
+                    loop {
+                        tokio::select! {
+                            _ = ax_shutdown.cancelled() => break,
+                            _ = tick.tick() => {
+                                let current = platform_setup::macos_accessibility_trusted().unwrap_or(false);
+                                if current != last {
+                                    log::info!("macOS Accessibility permission changed: {last} -> {current}");
+                                    if current {
+                                        // Granted while running: try re-enabling backends and invite clean relaunch
+                                        needs_relaunch = !initial;
+                                        let _ = ax_daemon.send(FrontendRequest::EnableEmulation);
+                                        let _ = ax_daemon.send(FrontendRequest::EnableCapture);
+                                    } else {
+                                        log::warn!("macOS Accessibility permission was revoked while running!");
+                                    }
+                                    ax_daemon.update_macos_accessibility(&ax_handle, current, needs_relaunch);
+                                    last = current;
+                                }
+                            }
+                        }
+                    }
+                });
+            }
 
             // Periodically refresh local LAN IPv4 addresses (handles Wi-Fi/Ethernet changes cleanly)
             let ip_daemon = Arc::clone(&daemon);

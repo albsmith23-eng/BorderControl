@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Crosshair, Lock, Unlock } from "lucide-react";
+import {
+  CheckCircle2,
+  Crosshair,
+  Lock,
+  RotateCw,
+  ShieldAlert,
+  Unlock,
+} from "lucide-react";
 import { api, isTauriRuntime } from "./lib/tauriApi";
 import type {
   AppSettings,
@@ -230,12 +237,30 @@ export function App() {
               id="topbar-release-cursor"
               type="button"
               className="btn btn-sm"
+              title={`Emergency cursor release (${settings.hotkey_release_cursor || "Ctrl+Shift+R"})`}
               onClick={() =>
                 runAction(() => api.releaseCursor(), "Cursor released to host")
               }
             >
               <Crosshair size={13} />
               Release Cursor
+              {settings.hotkey_release_cursor && (
+                <span
+                  style={{
+                    fontFamily: "var(--font-mono)",
+                    fontSize: 10.5,
+                    opacity: 0.72,
+                    marginLeft: 2,
+                  }}
+                >
+                  (
+                  {settings.hotkey_release_cursor.replace(
+                    "CommandOrControl",
+                    snapshot.os_name === "macOS" ? "Cmd" : "Ctrl"
+                  )}
+                  )
+                </span>
+              )}
             </button>
 
             <button
@@ -267,6 +292,90 @@ export function App() {
           {snapshot.daemon_error && (
             <div className="alert-banner danger">
               <span>Engine Notice: {snapshot.daemon_error}</span>
+            </div>
+          )}
+
+          {((snapshot.os_name === "macOS" &&
+            snapshot.macos_accessibility_trusted === false) ||
+            snapshot.emulation_backend === "dummy" ||
+            snapshot.capture_backend === "dummy") && (
+            <div className="alert-banner danger">
+              <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+                <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: 1 }} />
+                <div>
+                  <strong>
+                    {snapshot.os_name === "macOS"
+                      ? "macOS Accessibility Permission Required"
+                      : "Input Emulation Running in Dummy Mode"}
+                  </strong>
+                  <div style={{ fontSize: 12, opacity: 0.92, marginTop: 2 }}>
+                    {snapshot.os_name === "macOS"
+                      ? "Real mouse/keyboard control is paused until macOS Accessibility is granted. If you upgraded BorderControl in place, quit, click (−) to remove the old BorderControl entry, then click (+) to re-add it from Applications."
+                      : "Input emulation fell back to a no-op dummy backend. Grant OS input permissions and relaunch so remote cursors do not get trapped."}
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", flexShrink: 0 }}>
+                {snapshot.os_name === "macOS" && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() =>
+                        runAction(
+                          () => api.promptMacosAccessibility(),
+                          "Requested macOS Accessibility prompt"
+                        )
+                      }
+                    >
+                      Prompt Permission
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() =>
+                        runAction(
+                          () => api.openMacosAccessibilitySettings(),
+                          "Opened Privacy & Security → Accessibility"
+                        )
+                      }
+                    >
+                      Open Accessibility Settings
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => runAction(() => api.relaunchApp())}
+                >
+                  <RotateCw size={12} />
+                  Relaunch App
+                </button>
+              </div>
+            </div>
+          )}
+
+          {snapshot.os_name === "macOS" && snapshot.macos_needs_relaunch && (
+            <div
+              className="alert-banner"
+              style={{
+                borderColor: "rgba(16, 185, 129, 0.45)",
+                background: "rgba(16, 185, 129, 0.12)",
+              }}
+            >
+              <span>
+                <strong>macOS Accessibility Granted!</strong> Relaunch
+                BorderControl now to activate live mouse &amp; keyboard control.
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => runAction(() => api.relaunchApp())}
+              >
+                <RotateCw size={12} />
+                Relaunch BorderControl Now
+              </button>
             </div>
           )}
 
@@ -375,6 +484,12 @@ export function App() {
                   `Paired ${peer.hostname} on ${pos} edge`
                 )
               }
+              onTrustPeer={(peer) =>
+                runAction(
+                  () => api.authorizeFingerprint(peer.hostname, peer.fingerprint),
+                  `Trusted ${peer.hostname} for incoming control (Receive-Only)`
+                )
+              }
               onEnableCapture={() =>
                 runAction(() => api.enableCapture(), "Requested capture enable")
               }
@@ -383,6 +498,9 @@ export function App() {
                   () => api.enableEmulation(),
                   "Requested emulation enable"
                 )
+              }
+              onRelaunchAsAdmin={() =>
+                runAction(() => api.relaunchAsAdmin())
               }
             />
           )}
@@ -518,6 +636,12 @@ export function App() {
                   `Paired & linked ${peer.hostname} (${pos})`
                 )
               }
+              onTrustPeer={(peer) =>
+                runAction(
+                  () => api.authorizeFingerprint(peer.hostname, peer.fingerprint),
+                  `Trusted ${peer.hostname} for incoming control (Receive-Only)`
+                )
+              }
               onApproveAttempt={(fp) =>
                 runAction(
                   () => api.authorizeFingerprint("Approved Peer", fp),
@@ -646,6 +770,20 @@ export function App() {
                   showToast(msg);
                 })
               }
+              onOpenMacosAccessibility={() =>
+                runAction(
+                  () => api.openMacosAccessibilitySettings(),
+                  "Opened macOS Accessibility settings"
+                )
+              }
+              onPromptMacosAccessibility={() =>
+                runAction(
+                  () => api.promptMacosAccessibility(),
+                  "Prompted macOS Accessibility permission"
+                )
+              }
+              onRelaunchApp={() => runAction(() => api.relaunchApp())}
+              onRelaunchAsAdmin={() => runAction(() => api.relaunchAsAdmin())}
             />
           )}
         </div>

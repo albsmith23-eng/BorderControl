@@ -22,7 +22,7 @@ export function isTauriRuntime(): boolean {
 
 // Clean interactive preview state used only when running outside the Tauri desktop shell
 let mockSnapshot: AppSnapshot = {
-  version: "2.0.0",
+  version: "2.0.2",
   daemon_connected: true,
   daemon_error: null,
   local_hostname: "WORKSTATION-WIN11",
@@ -34,7 +34,12 @@ let mockSnapshot: AppSnapshot = {
   fingerprint:
     "4a:9c:1e:8b:20:f4:6d:33:a1:5f:77:09:e2:bc:14:88:c5:3e:91:fa:62:0d:b8:41:7c:19:e0:53:8f:2a:64:d1",
   capture_status: "enabled",
+  capture_backend: "windows",
   emulation_status: "enabled",
+  emulation_backend: "windows",
+  macos_accessibility_trusted: null,
+  macos_needs_relaunch: false,
+  is_elevated: false,
   capture_locked: false,
   active_client: null,
   release_bind: [
@@ -59,7 +64,7 @@ let mockSnapshot: AppSnapshot = {
       active_addr: "192.168.1.58:4242",
       enter_hook: null,
       leave_hook: null,
-      peer_commit: "bc100001",
+      peer_commit: "bc202001",
     },
     {
       handle: 2,
@@ -76,7 +81,7 @@ let mockSnapshot: AppSnapshot = {
       active_addr: "192.168.1.74:4242",
       enter_hook: null,
       leave_hook: null,
-      peer_commit: "bc100001",
+      peer_commit: "bc202001",
     },
   ],
   authorized_keys: {
@@ -99,7 +104,7 @@ let mockPeers: DiscoveredPeer[] = [
     ip: "192.168.1.58",
     kvm_port: 4242,
     clipboard_port: 4244,
-    version: "1.0.0",
+    version: "2.0.2",
     latency_ms: 0.42,
     latency_history: [0.51, 0.46, 0.44, 0.39, 0.42, 0.48, 0.41, 0.42],
     last_seen_iso: new Date().toISOString(),
@@ -112,7 +117,7 @@ let mockPeers: DiscoveredPeer[] = [
     ip: "192.168.1.74",
     kvm_port: 4242,
     clipboard_port: 4244,
-    version: "1.0.0",
+    version: "2.0.2",
     latency_ms: 0.68,
     latency_history: [0.74, 0.69, 0.72, 0.65, 0.68, 0.66, 0.7, 0.68],
     last_seen_iso: new Date().toISOString(),
@@ -779,6 +784,30 @@ export const api = {
       return "Opened UDP 4242, UDP 4243, and TCP 4244 in Windows Firewall";
     }
     return invoke<string>("configure_windows_firewall");
+  },
+
+  async openMacosAccessibilitySettings(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    return invoke("open_macos_accessibility_settings");
+  },
+
+  async promptMacosAccessibility(): Promise<boolean> {
+    if (!isTauriRuntime()) return true;
+    return invoke<boolean>("prompt_macos_accessibility");
+  },
+
+  async relaunchApp(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    return invoke("relaunch_app");
+  },
+
+  async relaunchAsAdmin(): Promise<void> {
+    if (!isTauriRuntime()) {
+      mockSnapshot.is_elevated = true;
+      notifyMockState();
+      return;
+    }
+    return invoke("relaunch_as_admin");
   },
 
   async getClipboardHistory(): Promise<ClipboardEntry[]> {

@@ -4,19 +4,29 @@
 
 ---
 
-## Downloads (`v2.0.1`)
+## Downloads (`v2.0.2`)
 
-Download the installer for your OS from the [**v2.0.1 GitHub Release**](https://github.com/albsmith23-eng/BorderControl/releases/tag/v2.0.1):
+Download the installer for your OS from the [**v2.0.2 GitHub Release**](https://github.com/albsmith23-eng/BorderControl/releases/tag/v2.0.2):
 
 | Platform | File | Type |
 | :--- | :--- | :--- |
-| **Windows 10 / 11 (x64)** | [`BorderControl_2.0.1_x64-setup.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_x64-setup.exe) | NSIS Setup Installer *(Recommended)* |
-| **Windows 10 / 11 (x64)** | [`BorderControl_2.0.1_x64_en-US.msi`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_x64_en-US.msi) | Windows MSI Installer |
-| **Windows 10 / 11 (x64)** | [`BorderControl-windows-x64-portable.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl-windows-x64-portable.exe) | Standalone Portable `.exe` |
-| **macOS (Apple Silicon M1–M4)** | [`BorderControl_2.0.1_aarch64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_aarch64.dmg) | macOS Disk Image (`.dmg`) |
-| **macOS (Intel x64)** | [`BorderControl_2.0.1_x64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_x64.dmg) | macOS Disk Image (`.dmg`) |
-| **Linux (Ubuntu / Debian x64)** | [`BorderControl_2.0.1_amd64.deb`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_amd64.deb) | Debian Package (`.deb`) |
-| **Linux (Universal x64)** | [`BorderControl_2.0.1_amd64.AppImage`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_amd64.AppImage) | Portable AppImage |
+| **Windows 10 / 11 (x64)** | [`BorderControl_2.0.2_x64-setup.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.2/BorderControl_2.0.2_x64-setup.exe) | NSIS Setup Installer *(Recommended — requests Admin for firewall rules & clean upgrade)* |
+| **Windows 10 / 11 (x64)** | [`BorderControl_2.0.2_x64_en-US.msi`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.2/BorderControl_2.0.2_x64_en-US.msi) | Windows MSI Installer |
+| **Windows 10 / 11 (x64)** | [`BorderControl-windows-x64-portable.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.2/BorderControl-windows-x64-portable.exe) | Standalone Portable `.exe` |
+| **macOS (Apple Silicon M1–M4)** | [`BorderControl_2.0.2_aarch64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.2/BorderControl_2.0.2_aarch64.dmg) | macOS Disk Image (`.dmg`) |
+| **macOS (Intel x64)** | [`BorderControl_2.0.2_x64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.2/BorderControl_2.0.2_x64.dmg) | macOS Disk Image (`.dmg`) |
+| **Linux (Ubuntu / Debian x64)** | [`BorderControl_2.0.2_amd64.deb`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.2/BorderControl_2.0.2_amd64.deb) | Debian Package (`.deb`) |
+| **Linux (Universal x64)** | [`BorderControl_2.0.2_amd64.AppImage`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.2/BorderControl_2.0.2_amd64.AppImage) | Portable AppImage |
+
+---
+
+## What's New in v2.0.2 (Stability, Permissions & Pairing Hardening)
+- **No Silent `dummy` Emulation Trap**: Removed automatic fallback to the no-op `dummy` emulation backend when OS permissions are missing or invalidated after a macOS upgrade, and exposed active Capture/Emulation backend names in KVM Layout & Telemetry.
+- **Native macOS Permissions Prompt & Live Watcher**: Automatically triggers the macOS Accessibility prompt at launch, detects Accessibility grants/revocations live, provides 1-click **Open Accessibility Settings** & **Relaunch App**, and explains the post-upgrade remove (`−`) / re-add (`+`) flow clearly.
+- **Elevated Windows Installer & Clean Upgrades**: NSIS setup now requests Administrator privileges (`perMachine`), cleanly stops any running `bordercontrol.exe` before upgrading, and configures deduplicated Windows Defender Firewall rules (UDP `4242`, UDP `4243`, TCP `4244`, and `bordercontrol.exe`).
+- **Single-Instance Enforcement**: Launching BorderControl while it is already running (or hidden in the system tray) focuses the existing window instead of spawning duplicate processes.
+- **1-Click "Trust Only (Receive Input)"**: Pair a secondary Mac or PC purely as a receiving client without binding an outgoing host edge or manually copying SHA-256 DTLS fingerprints.
+- **Version Mismatch & DNS Diagnostics**: Highlights peer version mismatches in KVM Radar, deduplicates same-edge stale entries on pairing, and adds 1-click **Use IP Only** and **Relaunch as Administrator** (for clicking inside elevated Windows / UAC prompts).
 
 ---
 
@@ -43,7 +53,7 @@ Every device in **Network Topology** and **LAN Scanner** surfaces smart context-
 
 ## Core Software KVM Features
 - **Visual Drag-and-Drop KVM Layout**: Bind remote Windows/macOS/Linux machines to Left, Right, Top, or Bottom screen edges (100% wire-compatible with upstream LanMouse over DTLS `UDP :4242`).
-- **KVM Auto-Discovery Radar**: Multi-NIC broadcast + multicast discovery (`UDP :4243`), Direct Peer IP Probe, and 1-Click Windows Firewall rule setup.
+- **KVM Auto-Discovery Radar**: Multi-NIC broadcast + multicast discovery (`UDP :4243`), Direct Peer IP Probe, 1-Click **Trust Only (Receive)**, and Windows Firewall rule setup.
 - **Shared Clipboard Sync**: Fingerprint-verified text sync (`TCP :4244`) with transfer history.
 - **System Tray, Autostart & Global Hotkeys**: Minimize to tray, launch at login, Lock Cursor (`Ctrl+Shift+L`), Emergency Release (`Ctrl+Shift+R`), and Focus Window (`Ctrl+Shift+S`).
 
@@ -52,26 +62,28 @@ Every device in **Network Topology** and **LAN Scanner** surfaces smart context-
 ## Installation Steps
 
 ### Windows 10 / 11
-1. Download [`BorderControl_2.0.1_x64-setup.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_x64-setup.exe) (if upgrading from v1.x, quit the running app from the system tray first).
-2. Double-click the installer. If Windows Defender SmartScreen displays *"Windows protected your PC"*, click **More info → Run anyway**.
-3. Follow the installer wizard. Choose **Install for all users** to automatically configure Windows Firewall rules (or click **Allow Firewall Ports** inside the app later).
-4. *(Optional)* Install [PuTTY](https://www.putty.org/) for 1-click SSH & Telnet switching from Network Topology / LAN Scanner (or configure a custom `putty.exe` path in **Settings**).
+1. Download [`BorderControl_2.0.2_x64-setup.exe`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.2/BorderControl_2.0.2_x64-setup.exe).
+2. Double-click the installer and approve the Administrator (UAC) prompt. If Windows Defender SmartScreen displays *"Windows protected your PC"*, click **More info → Run anyway**.
+3. The installer automatically closes any running BorderControl instance (for clean upgrades) and configures Windows Defender Firewall rules for UDP `4242`, UDP `4243`, and TCP `4244`.
+4. *(Optional)* If you want to click inside Administrator/UAC prompts on a receiving Windows PC, click **Relaunch as Admin** in **Settings** or **KVM Layout**.
+5. *(Optional)* Install [PuTTY](https://www.putty.org/) for 1-click SSH & Telnet switching from Network Topology / LAN Scanner.
 
 ### macOS (Apple Silicon & Intel)
-1. Download [`BorderControl_2.0.1_aarch64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_aarch64.dmg) (Apple Silicon) or [`BorderControl_2.0.1_x64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_x64.dmg) (Intel).
+1. Download [`BorderControl_2.0.2_aarch64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.2/BorderControl_2.0.2_aarch64.dmg) (Apple Silicon) or [`BorderControl_2.0.2_x64.dmg`](https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.2/BorderControl_2.0.2_x64.dmg) (Intel).
 2. Drag **BorderControl.app** into **Applications**, then clear quarantine in Terminal:
    ```bash
    xattr -cr /Applications/BorderControl.app
    ```
-3. Grant **Accessibility** permission in **System Settings → Privacy & Security → Accessibility**.
+3. Launch **BorderControl**. It will automatically prompt for **Accessibility** permission (and display a 1-click **Open Accessibility Settings** & **Relaunch App** banner if needed).
+   - *Upgrading in place?* macOS invalidates old Accessibility entries when an app binary changes: quit BorderControl, click `−` to remove the old entry in **System Settings → Privacy & Security → Accessibility**, click `+` to re-add `/Applications/BorderControl.app`, then launch.
 
 ### Linux (Ubuntu / Debian / Wayland / X11)
 ```bash
-wget https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.1/BorderControl_2.0.1_amd64.deb
-sudo apt update && sudo apt install ./BorderControl_2.0.1_amd64.deb
+wget https://github.com/albsmith23-eng/BorderControl/releases/download/v2.0.2/BorderControl_2.0.2_amd64.deb
+sudo apt update && sudo apt install ./BorderControl_2.0.2_amd64.deb
 bordercontrol
 ```
-Or use the universal AppImage (`chmod +x BorderControl_2.0.1_amd64.AppImage && ./BorderControl_2.0.1_amd64.AppImage`).
+Or use the universal AppImage (`chmod +x BorderControl_2.0.2_amd64.AppImage && ./BorderControl_2.0.2_amd64.AppImage`).
 
 ---
 

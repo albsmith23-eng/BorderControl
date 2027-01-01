@@ -123,6 +123,8 @@ impl Display for Backend {
 }
 
 pub struct InputCapture {
+    /// selected capture backend
+    backend: Backend,
     /// capture backend
     capture: Box<dyn Capture>,
     /// keys pressed by active capture
@@ -213,13 +215,18 @@ impl InputCapture {
         self.capture.terminate().await
     }
 
+    pub fn backend(&self) -> Backend {
+        self.backend
+    }
+
     /// creates a new [`InputCapture`]
     pub async fn new(
         backend: Option<Backend>,
         window_identifier: Arc<Mutex<Option<WindowIdentifier>>>,
     ) -> Result<Self, CaptureCreationError> {
-        let capture = create(backend, window_identifier).await?;
+        let (selected_backend, capture) = create(backend, window_identifier).await?;
         Ok(Self {
+            backend: selected_backend,
             active: None,
             capture,
             id_map: Default::default(),
@@ -335,13 +342,11 @@ async fn create_backend(
 async fn create(
     backend: Option<Backend>,
     window_identifier: Arc<Mutex<Option<WindowIdentifier>>>,
-) -> Result<Box<dyn Capture>, CaptureCreationError> {
+) -> Result<(Backend, Box<dyn Capture>), CaptureCreationError> {
     if let Some(backend) = backend {
-        let b = create_backend(backend, window_identifier).await;
-        if b.is_ok() {
-            log::info!("using capture backend: {backend}");
-        }
-        return b;
+        let b = create_backend(backend, window_identifier).await?;
+        log::info!("using capture backend: {backend}");
+        return Ok((backend, b));
     }
 
     for backend in [
@@ -359,7 +364,7 @@ async fn create(
         match create_backend(backend, window_identifier.clone()).await {
             Ok(b) => {
                 log::info!("using capture backend: {backend}");
-                return Ok(b);
+                return Ok((backend, b));
             }
             Err(e) if e.cancelled_by_user() => return Err(e),
             Err(e) => log::warn!("{backend} input capture backend unavailable: {e}"),
@@ -408,6 +413,7 @@ mod tests {
     async fn event_without_capture_does_not_stall_the_stream() {
         let (tx, rx) = mpsc::channel(10);
         let mut capture = InputCapture {
+            backend: Backend::Dummy,
             capture: Box::new(TestCapture(rx)),
             pressed_keys: Default::default(),
             position_map: Default::default(),
@@ -441,6 +447,7 @@ mod tests {
     async fn only_input_after_a_release_is_ignored() {
         let (tx, rx) = mpsc::channel(10);
         let mut capture = InputCapture {
+            backend: Backend::Dummy,
             capture: Box::new(TestCapture(rx)),
             pressed_keys: Default::default(),
             position_map: Default::default(),

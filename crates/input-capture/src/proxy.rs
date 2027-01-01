@@ -24,8 +24,8 @@ use crate::{
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CaptureProxyEvent {
-    /// input capture is now available
-    Enabled,
+    /// input capture is now available with the given backend
+    Enabled(Backend),
     /// Input capture is no longer available. Keys that were pressed until then
     /// are still returned by [`InputCaptureProxy::take_pressed_keys`].
     Disabled,
@@ -121,7 +121,7 @@ impl InputCaptureProxy {
             let (request, event) = self.events.pop().await;
             match event {
                 // the new backend starts without any pressed keys
-                CaptureProxyEvent::Enabled => self.pressed_keys.clear(),
+                CaptureProxyEvent::Enabled(_) => self.pressed_keys.clear(),
                 // pressed keys are kept, so that they can still be released
                 CaptureProxyEvent::Disabled => self.active = false,
                 CaptureProxyEvent::Capture(handle, event) => {
@@ -333,7 +333,7 @@ where
             r = (self.new_capture)() => r.map_err(Into::into)?,
             _ = self.cancellation_token.cancelled() => return Ok(()),
         };
-        self.push(CaptureProxyEvent::Enabled);
+        self.push(CaptureProxyEvent::Enabled(capture.backend()));
         let result = self.do_capture_session(&mut capture).await;
         // FIXME replace with async drop when stabilized
         let terminated = capture.terminate().await;
@@ -456,6 +456,7 @@ mod tests {
         let (tx, events) = channel(1000);
         let terminated = Arc::new(Mutex::new(false));
         let mut capture = Some(InputCapture {
+            backend: Backend::Dummy,
             capture: Box::new(TestCapture {
                 events,
                 terminated: terminated.clone(),
@@ -522,7 +523,10 @@ mod tests {
             assert!(is_idle(&mut proxy).await);
 
             startup.cancel();
-            assert_eq!(proxy.event().await, CaptureProxyEvent::Enabled);
+            assert_eq!(
+                proxy.event().await,
+                CaptureProxyEvent::Enabled(Backend::Dummy)
+            );
             // the dummy backend enters on the left
             let begin = CaptureProxyEvent::Capture(2, CaptureEvent::Begin);
             assert_eq!(proxy.event().await, begin);
@@ -535,7 +539,10 @@ mod tests {
     async fn error_disables_and_reenable_retries() {
         local(async {
             let (mut proxy, tx, terminated) = proxy();
-            assert_eq!(proxy.event().await, CaptureProxyEvent::Enabled);
+            assert_eq!(
+                proxy.event().await,
+                CaptureProxyEvent::Enabled(Backend::Dummy)
+            );
             tx.try_send(Err(CaptureError::EndOfStream)).unwrap();
             assert_eq!(proxy.event().await, CaptureProxyEvent::Disabled);
             assert!(*terminated.lock().unwrap());
@@ -555,7 +562,10 @@ mod tests {
         local(async {
             let (mut proxy, tx, _) = proxy();
             proxy.create(1, Position::Left);
-            assert_eq!(proxy.event().await, CaptureProxyEvent::Enabled);
+            assert_eq!(
+                proxy.event().await,
+                CaptureProxyEvent::Enabled(Backend::Dummy)
+            );
             settle().await;
             send(&tx, CaptureEvent::Begin);
             send(&tx, key(scancode::Linux::KeyA, 1));
@@ -580,7 +590,10 @@ mod tests {
         local(async {
             let (mut proxy, tx, _) = proxy();
             proxy.create(1, Position::Left);
-            assert_eq!(proxy.event().await, CaptureProxyEvent::Enabled);
+            assert_eq!(
+                proxy.event().await,
+                CaptureProxyEvent::Enabled(Backend::Dummy)
+            );
             settle().await;
             send(&tx, CaptureEvent::Begin);
             send(&tx, key(scancode::Linux::KeyA, 1));
@@ -614,7 +627,10 @@ mod tests {
         local(async {
             let (mut proxy, tx, _) = proxy();
             proxy.create(1, Position::Left);
-            assert_eq!(proxy.event().await, CaptureProxyEvent::Enabled);
+            assert_eq!(
+                proxy.event().await,
+                CaptureProxyEvent::Enabled(Backend::Dummy)
+            );
             settle().await;
             send(&tx, CaptureEvent::Begin);
             send(&tx, key(scancode::Linux::KeyA, 1));
@@ -647,7 +663,10 @@ mod tests {
             let (mut proxy, tx, _) = proxy();
             proxy.create(1, Position::Left);
             proxy.create(2, Position::Left);
-            assert_eq!(proxy.event().await, CaptureProxyEvent::Enabled);
+            assert_eq!(
+                proxy.event().await,
+                CaptureProxyEvent::Enabled(Backend::Dummy)
+            );
             settle().await;
             send(&tx, CaptureEvent::Begin);
             send(&tx, motion(1.));
@@ -671,7 +690,10 @@ mod tests {
         local(async {
             let (mut proxy, tx, _) = proxy();
             proxy.create(1, Position::Left);
-            assert_eq!(proxy.event().await, CaptureProxyEvent::Enabled);
+            assert_eq!(
+                proxy.event().await,
+                CaptureProxyEvent::Enabled(Backend::Dummy)
+            );
             settle().await;
             send(&tx, CaptureEvent::Begin);
             settle().await;
@@ -690,7 +712,10 @@ mod tests {
             // both captures receive every event
             proxy.create(1, Position::Left);
             proxy.create(2, Position::Left);
-            assert_eq!(proxy.event().await, CaptureProxyEvent::Enabled);
+            assert_eq!(
+                proxy.event().await,
+                CaptureProxyEvent::Enabled(Backend::Dummy)
+            );
             settle().await;
             send(&tx, CaptureEvent::Begin);
             for _ in 0..200 {
@@ -731,7 +756,10 @@ mod tests {
         local(async {
             let (mut proxy, _tx, terminated) = proxy();
             proxy.create(1, Position::Left);
-            assert_eq!(proxy.event().await, CaptureProxyEvent::Enabled);
+            assert_eq!(
+                proxy.event().await,
+                CaptureProxyEvent::Enabled(Backend::Dummy)
+            );
             drop(proxy);
             settle().await;
             assert!(*terminated.lock().unwrap());

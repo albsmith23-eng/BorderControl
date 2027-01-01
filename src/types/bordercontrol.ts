@@ -37,7 +37,12 @@ export interface AppSnapshot {
   port_error: string | null;
   fingerprint: string;
   capture_status: "enabled" | "disabled" | string;
+  capture_backend: string | null;
   emulation_status: "enabled" | "disabled" | string;
+  emulation_backend: string | null;
+  macos_accessibility_trusted: boolean | null;
+  macos_needs_relaunch: boolean;
+  is_elevated: boolean;
   capture_locked: boolean;
   active_client: number | null;
   release_bind: string[];

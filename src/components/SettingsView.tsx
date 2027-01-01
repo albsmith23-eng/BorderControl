@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { Network, RefreshCw, Save, Settings, Shield } from "lucide-react";
+import {
+  Network,
+  RefreshCw,
+  RotateCw,
+  Save,
+  Settings,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
 import type { AppSettings, AppSnapshot } from "../types/bordercontrol";
 
 interface SettingsViewProps {
@@ -11,6 +20,10 @@ interface SettingsViewProps {
   onChangeListenPort: (port: number) => void;
   onRefreshIps: () => void;
   onConfigureFirewall: () => void;
+  onOpenMacosAccessibility: () => void;
+  onPromptMacosAccessibility: () => void;
+  onRelaunchApp: () => void;
+  onRelaunchAsAdmin: () => void;
 }
 
 export function SettingsView({
@@ -22,6 +35,10 @@ export function SettingsView({
   onChangeListenPort,
   onRefreshIps,
   onConfigureFirewall,
+  onOpenMacosAccessibility,
+  onPromptMacosAccessibility,
+  onRelaunchApp,
+  onRelaunchAsAdmin,
 }: SettingsViewProps) {
   const [alias, setAlias] = useState(settings.device_alias ?? "");
   const [listenPort, setListenPort] = useState(String(snapshot.listen_port));
@@ -288,13 +305,13 @@ export function SettingsView({
         )}
       </form>
 
-      {/* Platform & Firewall Reference + Attribution */}
+      {/* Platform Permissions, Admin Elevation & Attribution */}
       <div className="panel">
         <div className="panel-header">
           <div>
             <h2 className="panel-title">
               <Shield size={16} color="var(--accent-emerald)" />
-              Platform Setup &amp; Licensing
+              Platform Permissions &amp; Licensing
             </h2>
             <p className="panel-subtitle">
               Config directory:{" "}
@@ -304,19 +321,50 @@ export function SettingsView({
         </div>
 
         <div className="data-list">
+          {snapshot.os_name === "Windows" && (
+            <div className="data-row">
+              <div>
+                <div style={{ fontWeight: 600 }}>
+                  Windows Administrator Elevation (Elevated / UAC Windows)
+                </div>
+                <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                  Required on receiving Windows PCs only if you want remote clicks &amp;
+                  keystrokes to work inside Administrator apps, Task Manager, or UAC prompts.
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0 }}>
+                {snapshot.is_elevated ? (
+                  <span className="pill green">
+                    <ShieldCheck size={11} />
+                    Administrator
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={onRelaunchAsAdmin}
+                  >
+                    <Shield size={13} />
+                    Relaunch as Admin
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="data-row">
             <div>
               <div style={{ fontWeight: 600 }}>Windows Firewall Rules</div>
               <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
                 Allow UDP {snapshot.listen_port}, UDP {settings.discovery_port},
-                and TCP {settings.clipboard_port} on Private networks for KVM,
-                auto-discovery, and clipboard sync.
+                and TCP {settings.clipboard_port} on Private &amp; Domain networks
+                (auto-configured by the elevated Windows installer).
               </div>
             </div>
             {snapshot.os_name === "Windows" ? (
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className="btn btn-sm"
                 onClick={onConfigureFirewall}
               >
                 <Shield size={13} />
@@ -326,22 +374,63 @@ export function SettingsView({
               <span className="pill green">Auto-Configured on Win</span>
             )}
           </div>
+
           <div className="data-row">
             <div>
-              <div style={{ fontWeight: 600 }}>macOS &amp; Linux Permissions</div>
+              <div style={{ fontWeight: 600 }}>macOS Accessibility &amp; Input Monitoring</div>
               <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-                macOS requires Accessibility permission in System Settings.
-                Linux Wayland uses libei / RemoteDesktop portal or wlroots
-                layer-shell automatically.
+                macOS requires Accessibility trust. After an in-place upgrade, remove (−)
+                and re-add (+) BorderControl in System Settings → Privacy &amp; Security →
+                Accessibility, then relaunch.
               </div>
             </div>
-            <span className="pill">Cross-Platform</span>
+            {snapshot.os_name === "macOS" ? (
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                <span
+                  className={`pill ${
+                    snapshot.macos_accessibility_trusted ? "green" : "amber"
+                  }`}
+                >
+                  {snapshot.macos_accessibility_trusted ? (
+                    <ShieldCheck size={11} />
+                  ) : (
+                    <ShieldAlert size={11} />
+                  )}
+                  {snapshot.macos_accessibility_trusted ? "Trusted" : "Action Needed"}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={onPromptMacosAccessibility}
+                >
+                  Prompt Permission
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={onOpenMacosAccessibility}
+                >
+                  Open Accessibility
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={onRelaunchApp}
+                >
+                  <RotateCw size={12} />
+                  Relaunch
+                </button>
+              </div>
+            ) : (
+              <span className="pill">Cross-Platform</span>
+            )}
           </div>
+
           <div className="data-row">
             <div>
               <div style={{ fontWeight: 600 }}>Open Source License (GPL-3.0-or-later)</div>
               <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-                BorderControl v1.0 is built on the LanMouse Rust KVM engine by
+                BorderControl is built on the LanMouse Rust KVM engine by
                 Ferdinand Schober (<code>feschber/lan-mouse</code>), licensed
                 under GNU GPL v3.0.
               </div>

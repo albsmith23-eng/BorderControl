@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  AlertTriangle,
   Check,
   Laptop,
   Radar,
@@ -7,6 +8,7 @@ import {
   Search,
   Shield,
   ShieldAlert,
+  ShieldCheck,
   X,
 } from "lucide-react";
 import type {
@@ -22,6 +24,7 @@ interface DiscoveryPanelProps {
   onProbeIp: (ip: string) => void;
   onConfigureFirewall: () => void;
   onPairPeer: (peer: DiscoveredPeer, pos: EdgePosition) => void;
+  onTrustPeer: (peer: DiscoveredPeer) => void;
   onApproveAttempt: (fingerprint: string) => void;
   onDismissAttempt: (fingerprint: string) => void;
 }
@@ -35,6 +38,7 @@ export function DiscoveryPanel({
   onProbeIp,
   onConfigureFirewall,
   onPairPeer,
+  onTrustPeer,
   onApproveAttempt,
   onDismissAttempt,
 }: DiscoveryPanelProps) {
@@ -105,9 +109,9 @@ export function DiscoveryPanel({
               LAN Auto-Discovery Radar
             </h2>
             <p className="panel-subtitle">
-              Discovers BorderControl nodes across all active LAN adapters (UDP
-              :4243) and measures live RTT ping. Click any edge to 1-click
-              authorize &amp; link.
+              <strong>Host PC:</strong> pick an edge below to send mouse &amp; keyboard ·{" "}
+              <strong>Receive-Only Client (e.g. secondary Mac/PC):</strong> click{" "}
+              <strong>Trust Only (Receive)</strong> — no edge binding or manual fingerprint copy needed.
             </p>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
@@ -180,6 +184,8 @@ export function DiscoveryPanel({
           <div className="peer-grid">
             {peers.map((peer) => {
               const trusted = isAuthorized(peer.fingerprint);
+              const versionMismatch =
+                Boolean(peer.version) && peer.version !== snapshot.version;
               const existingClient = snapshot.clients.find(
                 (c) =>
                   c.fix_ips.includes(peer.ip) ||
@@ -231,6 +237,7 @@ export function DiscoveryPanel({
                         justifyContent: "space-between",
                         width: "100%",
                         gap: 8,
+                        flexWrap: "wrap",
                       }}
                     >
                       <span
@@ -243,11 +250,23 @@ export function DiscoveryPanel({
                       >
                         {peer.ip}:{peer.kvm_port} · v{peer.version}
                       </span>
-                      {peer.latency_ms !== null && (
-                        <span className="pill green" style={{ flexShrink: 0 }}>
-                          {peer.latency_ms.toFixed(1)} ms
-                        </span>
-                      )}
+                      <div style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                        {versionMismatch && (
+                          <span
+                            className="pill amber"
+                            style={{ flexShrink: 0 }}
+                            title={`This machine is on v${snapshot.version}, while ${peer.hostname} is running v${peer.version}. Update both to the same version for reliable handshakes.`}
+                          >
+                            <AlertTriangle size={10} />
+                            Update v{peer.version}
+                          </span>
+                        )}
+                        {peer.latency_ms !== null && (
+                          <span className="pill green" style={{ flexShrink: 0 }}>
+                            {peer.latency_ms.toFixed(1)} ms
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -271,35 +290,51 @@ export function DiscoveryPanel({
                       {trusted
                         ? existingClient
                           ? `Linked (${existingClient.pos})`
-                          : "Trusted"
+                          : "Trusted (Receive)"
                         : "Unpaired"}
                     </span>
                   </div>
 
-                  <div>
-                    <div
-                      className="field-label"
-                      style={{ marginBottom: 6, fontSize: 10.5 }}
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${trusted ? "" : "btn-primary"}`}
+                      disabled={trusted}
+                      style={{ width: "100%", justifyContent: "center" }}
+                      title="Trust this peer's DTLS key so it can control THIS machine without binding an outgoing edge"
+                      onClick={() => onTrustPeer(peer)}
                     >
-                      1-Click Pair &amp; Place Edge
-                    </div>
-                    <div className="edge-quick-row">
-                      {EDGE_CHOICES.map((edge) => {
-                        const isCurrent = existingClient?.pos === edge;
-                        return (
-                          <button
-                            key={edge}
-                            type="button"
-                            className={`btn btn-sm ${
-                              isCurrent ? "btn-primary" : ""
-                            }`}
-                            style={{ textTransform: "capitalize" }}
-                            onClick={() => onPairPeer(peer, edge)}
-                          >
-                            {edge}
-                          </button>
-                        );
-                      })}
+                      <ShieldCheck size={13} />
+                      {trusted
+                        ? "Trusted for Incoming Control ✓"
+                        : "Trust Only (Receive Input)"}
+                    </button>
+
+                    <div>
+                      <div
+                        className="field-label"
+                        style={{ marginBottom: 5, fontSize: 10.5 }}
+                      >
+                        Or Control From This PC (Bind Outgoing Edge)
+                      </div>
+                      <div className="edge-quick-row">
+                        {EDGE_CHOICES.map((edge) => {
+                          const isCurrent = existingClient?.pos === edge;
+                          return (
+                            <button
+                              key={edge}
+                              type="button"
+                              className={`btn btn-sm ${
+                                isCurrent ? "btn-primary" : ""
+                              }`}
+                              style={{ textTransform: "capitalize" }}
+                              onClick={() => onPairPeer(peer, edge)}
+                            >
+                              {edge}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 </div>

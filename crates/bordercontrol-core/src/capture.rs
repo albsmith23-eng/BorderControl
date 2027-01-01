@@ -27,8 +27,8 @@ pub(crate) enum ICaptureEvent {
     CaptureBegin(CaptureHandle),
     /// capture disabled
     CaptureDisabled,
-    /// capture disabled
-    CaptureEnabled,
+    /// capture enabled with active backend name
+    CaptureEnabled(String),
     /// A (new) client was entered and is connected.
     /// In contrast to [`ICaptureEvent::CaptureBegin`] this
     /// event is not triggered for unreachable clients and only
@@ -219,7 +219,9 @@ impl CaptureTask {
         loop {
             tokio::select! {
                 event = self.capture.event() => match event {
-                    CaptureProxyEvent::Enabled => self.send_event(ICaptureEvent::CaptureEnabled),
+                    CaptureProxyEvent::Enabled(backend) => {
+                        self.send_event(ICaptureEvent::CaptureEnabled(backend.to_string()))
+                    }
                     CaptureProxyEvent::Disabled => {
                         self.send_event(ICaptureEvent::CaptureDisabled);
                         // the active client does not notice that capture failed

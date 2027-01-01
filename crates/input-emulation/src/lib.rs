@@ -84,6 +84,7 @@ impl Display for Backend {
 }
 
 pub struct InputEmulation {
+    backend: Backend,
     emulation: Box<dyn Emulation>,
     handles: HashSet<EmulationHandle>,
     pressed: HashMap<EmulationHandle, Pressed>,
@@ -177,10 +178,15 @@ impl InputEmulation {
             Backend::Dummy => Box::new(dummy::DummyEmulation::new()),
         };
         Ok(Self {
+            backend,
             emulation,
             handles: HashSet::new(),
             pressed: HashMap::new(),
         })
+    }
+
+    pub fn backend(&self) -> Backend {
+        self.backend
     }
 
     pub async fn new(
@@ -208,7 +214,6 @@ impl InputEmulation {
             Backend::Windows,
             #[cfg(target_os = "macos")]
             Backend::MacOs,
-            Backend::Dummy,
         ] {
             match Self::with_backend(backend, window_identifier.clone()).await {
                 Ok(b) => {
@@ -216,7 +221,7 @@ impl InputEmulation {
                     return Ok(b);
                 }
                 Err(e) if e.cancelled_by_user() => return Err(e),
-                Err(e) => log::warn!("{e}"),
+                Err(e) => log::warn!("{backend} input emulation backend unavailable: {e}"),
             }
         }
 
@@ -337,6 +342,7 @@ mod tests {
         let recorder = Recorder::default();
         let events = recorder.0.clone();
         let emulation = InputEmulation {
+            backend: Backend::Dummy,
             emulation: Box::new(recorder),
             handles: HashSet::new(),
             pressed: HashMap::new(),

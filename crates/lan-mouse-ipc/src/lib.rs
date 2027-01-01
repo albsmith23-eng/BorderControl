@@ -234,6 +234,10 @@ pub enum FrontendEvent {
     CaptureLocked(bool),
     /// active emergency release chord key names
     ReleaseBindChanged(Vec<String>),
+    /// active capture backend name (None when disabled)
+    CaptureBackend(Option<String>),
+    /// active emulation backend name (None when disabled)
+    EmulationBackend(Option<String>),
 }
 
 #[derive(Debug, Eq, PartialEq, Clone, Serialize, Deserialize)]

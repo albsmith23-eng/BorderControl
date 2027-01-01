@@ -7,6 +7,7 @@ use crate::network_scanner::{
     DeviceCategory, NetworkDevice, NetworkInventory, NetworkTopologyState, make_device_id,
     scan_host_ports,
 };
+use crate::platform_setup;
 use crate::settings::AppSettings;
 use crate::unifi::{self, UnifiConnectConfig};
 use lan_mouse_ipc::{ClientHandle, FrontendRequest};
@@ -17,6 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt;
+use tokio_util::sync::CancellationToken;
 
 pub struct AppState {
     pub daemon: Arc<DaemonBridge>,
@@ -24,6 +26,7 @@ pub struct AppState {
     pub clipboard: Arc<ClipboardSyncService>,
     pub settings: Arc<RwLock<AppSettings>>,
     pub inventory: Arc<NetworkInventory>,
+    pub shutdown: CancellationToken,
 }
 
 #[derive(Debug, Deserialize)]
@@ -453,6 +456,46 @@ pub fn configure_windows_firewall(state: State<'_, AppState>) -> Result<String, 
         let _ = state;
         Err("Automatic Windows Firewall setup is only available on Windows".to_string())
     }
+}
+
+#[tauri::command]
+pub fn open_macos_accessibility_settings() -> Result<(), String> {
+    platform_setup::open_macos_accessibility_settings()
+}
+
+#[tauri::command]
+pub fn prompt_macos_accessibility(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    let trusted = platform_setup::prompt_macos_accessibility()?;
+    let needs_relaunch = trusted && state.daemon.snapshot().emulation_status != "enabled";
+    state
+        .daemon
+        .update_macos_accessibility(&app, trusted, needs_relaunch);
+    if trusted {
+        let _ = state.daemon.send(FrontendRequest::EnableEmulation);
+        let _ = state.daemon.send(FrontendRequest::EnableCapture);
+    }
+    Ok(trusted)
+}
+
+#[tauri::command]
+pub fn relaunch_app(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    log::info!("scheduling clean BorderControl relaunch");
+    platform_setup::schedule_relaunch()?;
+    state.shutdown.cancel();
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn relaunch_as_admin(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    log::info!("requesting Windows UAC elevation to relaunch as Administrator");
+    platform_setup::relaunch_as_administrator()?;
+    state.shutdown.cancel();
+    app.exit(0);
+    Ok(())
 }
 
 #[tauri::command]
